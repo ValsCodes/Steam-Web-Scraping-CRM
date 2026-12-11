@@ -12,12 +12,16 @@ using SteamApp.Application.Abstractions.Services;
 using System.Collections.ObjectModel;
 using System.Drawing;
 using System.Globalization;
+using Microsoft.AspNetCore.WebUtilities;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace SteamApp.Infrastructure.ExternalServices;
 
 public class SteamService(ISteamRepository steamRepository, IHttpClientFactory httpClientFactory) : ISteamService
 {
     public const string HttpClientName = "SteamScraping";
+    private const int LegacySearchPageSize = 10;
 
     public async Task<IEnumerable<WatchItemDto>> ScrapePage(long gamerUrlId, short page, CancellationToken cancellationToken = default)
     {
@@ -36,12 +40,13 @@ public class SteamService(ISteamRepository steamRepository, IHttpClientFactory h
 
         var url = string.Format(gameUrl.PartialUrl, page);
 
-        var result = await ScrapePageFromUrl(SteamScrapeDestination.RequireMarketUrl(url), cancellationToken);
+        var result = await SearchMarketAsync(SteamScrapeDestination.RequireMarketUrl(url), page, cancellationToken);
 
         return result.OrderBy(x => x.Price);
     }
 
 
+    // Legacy Public API search.
     public async Task<IEnumerable<WatchItemDto>> ScrapeFromPublicApi(long gameUrlId, short page, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -80,6 +85,7 @@ public class SteamService(ISteamRepository steamRepository, IHttpClientFactory h
         })];
     }
 
+    // Legacy PixelBatch scraping.
     public async Task<IEnumerable<WatchItemDto>> ScrapeWithPixels(long gameUrlId, short page, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -318,11 +324,18 @@ public class SteamService(ISteamRepository steamRepository, IHttpClientFactory h
             }
         }
 
-        string text = (el.Text ?? string.Empty).Trim();
+        var text = (el.Text ?? string.Empty).Trim();
+        return TryParseSteamPriceText(text, out var value)
+            ? value
+            : throw new Exception($"Could not parse price text: '{text}'");
+    }
 
+    private static bool TryParseSteamPriceText(string text, out double value)
+    {
         if (text.Contains("Free To Play", StringComparison.OrdinalIgnoreCase))
         {
-            return 0.0;
+            value = 0.0;
+            return true;
         }
 
         // Keep only digits and decimal separators
@@ -338,88 +351,231 @@ public class SteamService(ISteamRepository steamRepository, IHttpClientFactory h
             cleaned = cleaned.Replace(",", "");
         }
 
-        if (double.TryParse(cleaned, NumberStyles.Number, CultureInfo.InvariantCulture, out double value))
-        {
-            return value;
-        }
-
-        throw new Exception($"Could not parse price text: '{text}'");
+        return double.TryParse(cleaned, NumberStyles.Number, CultureInfo.InvariantCulture, out value);
     }
 
-    private static async Task<IEnumerable<WatchItemDto>> ScrapePageFromUrl(Uri url, CancellationToken cancellationToken)
+    private async Task<IEnumerable<WatchItemDto>> SearchMarketAsync(Uri url, short page, CancellationToken cancellationToken)
     {
-        var options = new ChromeOptions();
-
-        options.AddArgument("--headless");
-        options.AddArgument("--disable-gpu");
-        options.AddArgument("--disable-dev-shm-usage");
-
-        SteamScrapeDestination.ConfigureBrowser(options);
-        options.UnhandledPromptBehavior = UnhandledPromptBehavior.AcceptAndNotify;
-
-        options.PageLoadStrategy = PageLoadStrategy.Eager;
-
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        linkedCts.CancelAfter(TimeSpan.FromSeconds(30));
-
-        return await Task.Factory.StartNew(() =>
+        if (!url.AbsolutePath.TrimEnd('/').Equals("/market/search", StringComparison.OrdinalIgnoreCase))
         {
-            linkedCts.Token.ThrowIfCancellationRequested();
+            throw new InvalidOperationException("Batch scraping requires a Steam Community Market search URL.");
+        }
 
-            using var driver = new ChromeDriver(options);
-            driver.Manage().Timeouts().PageLoad = TimeSpan.FromSeconds(30);
-            try
+        var parameters = BuildSearchParameters(url, page);
+        var actionUri = SteamMarketActions.CreateUri("Search", [parameters], url);
+        using var request = SteamMarketActions.CreateRequest(actionUri);
+        request.Headers.AcceptLanguage.ParseAdd("en-US, en;q=0.9");
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        using var client = httpClientFactory.CreateClient(HttpClientName);
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+        response.EnsureSuccessStatusCode();
+
+        var payload = await SteamMarketActions.ReadPayloadAsync(response.Content, timeout.Token);
+        JObject data;
+        try
+        {
+            data = SteamMarketActions.ReadData(payload);
+        }
+        catch (JsonException)
+        {
+            throw new InvalidOperationException("Steam returned malformed market search data.");
+        }
+
+        if (!int.TryParse(data["eResult"]?.ToString(), out var result) || result != SteamMarketActions.Success)
+        {
+            throw new InvalidOperationException($"Steam's market search returned an unsuccessful result ({result}).");
+        }
+
+        if (data["start"]?.ToString() != parameters["start"]?.ToString() || data["results"] is not JArray rows)
+        {
+            throw new InvalidOperationException("Steam returned incomplete or mismatched market search data.");
+        }
+
+        var items = new List<WatchItemDto>(rows.Count);
+        foreach (var row in rows)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            items.Add(ParseSearchResult(row));
+        }
+
+        return items;
+    }
+
+    private static JObject BuildSearchParameters(Uri url, short page)
+    {
+        var query = QueryHelpers.ParseQuery(url.Query);
+        var appId = ReadSearchNumber(query.GetValueOrDefault("appid"), "appid");
+        var legacyCategoryPrefix = appId.HasValue ? $"{appId.Value}_" : null;
+        var filters = new JObject();
+        foreach (var (key, values) in query)
+        {
+            const string categoryPrefix = "category_";
+            if (!key.StartsWith(categoryPrefix, StringComparison.OrdinalIgnoreCase))
             {
-                SteamScrapeDestination.RestrictBrowserRequestsAsync(driver).GetAwaiter().GetResult();
-                linkedCts.Token.ThrowIfCancellationRequested();
-                driver.Navigate().GoToUrl(url);
-
-                // Add Cookie to redirect to old site
-                var cookie = new Cookie(
-                name: "bMarketOptOut",
-                value: "1",
-                path: "/market",
-                expiry: DateTime.UtcNow.AddDays(7));
-
-                driver.Manage().Cookies.AddCookie(cookie);
-
-                linkedCts.Token.ThrowIfCancellationRequested();
-                driver.Navigate().Refresh();
-
-                var resultBy = By.XPath($"//a[starts-with(@id, '{Constants.RESULTLINK}')]");
-
-                var wait = new DefaultWait<IWebDriver>(driver)
-                {
-                    Timeout = TimeSpan.FromSeconds(30),
-                    PollingInterval = TimeSpan.FromMilliseconds(200)
-                };
-                wait.IgnoreExceptionTypes(typeof(NoSuchElementException));
-
-                try
-                {
-                    wait.Until(drv => linkedCts.Token.IsCancellationRequested || drv.FindElements(resultBy).Count != 0);
-                    linkedCts.Token.ThrowIfCancellationRequested();
-                }
-                catch (WebDriverTimeoutException)
-                {
-                    linkedCts.Cancel();
-                    linkedCts.Token.ThrowIfCancellationRequested();
-                }
-
-                var anchors = driver.FindElements(resultBy);
-                var results = new List<WatchItemDto>(anchors.Count);
-                foreach (var anchor in anchors)
-                {
-                    linkedCts.Token.ThrowIfCancellationRequested();
-                    results.Add(ParseListingFromAnchor(anchor));
-                }
-                return results.ToArray();
+                continue;
             }
-            finally
+
+            var category = key[categoryPrefix.Length..].TrimEnd('[', ']');
+            var isLegacy = legacyCategoryPrefix is not null &&
+                category.StartsWith(legacyCategoryPrefix, StringComparison.Ordinal);
+            if (isLegacy)
             {
-                driver.Quit();
+                category = category[legacyCategoryPrefix!.Length..];
             }
-        }, linkedCts.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+            foreach (var value in values.OfType<string>())
+            {
+                if (string.IsNullOrWhiteSpace(value) || value == "any")
+                {
+                    continue;
+                }
+
+                var tag = isLegacy && value.StartsWith("tag_", StringComparison.Ordinal) ? value[4..] : value;
+                if (filters[category] is not JArray tags)
+                {
+                    tags = [];
+                    filters[category] = tags;
+                }
+
+                tags.Add(tag);
+            }
+        }
+
+        var count = ReadSearchNumber(query.GetValueOrDefault("count"), "count") ?? LegacySearchPageSize;
+        var start = ReadSearchNumber(query.GetValueOrDefault("start"), "start");
+        var fragment = url.Fragment.StartsWith("#p", StringComparison.OrdinalIgnoreCase)
+            ? url.Fragment[2..].Split('_', 3)
+            : [];
+        if (start is null)
+        {
+            var searchPage = ReadSearchNumber(query.GetValueOrDefault("page"), "page")
+                ?? ReadSearchNumber(query.GetValueOrDefault("p"), "p")
+                ?? ReadSearchNumber(fragment.ElementAtOrDefault(0), "page");
+
+            start = checked(Math.Max((searchPage ?? page) - 1, 0) * count);
+        }
+
+        var parameters = new JObject
+        {
+            ["start"] = start.Value,
+            ["count"] = count,
+            ["filters"] = filters,
+            ["accessoryFilters"] = new JObject()
+        };
+        if (appId.HasValue)
+        {
+            parameters["appid"] = appId.Value;
+        }
+
+        if (query.TryGetValue("q", out var searchText) && !string.IsNullOrWhiteSpace(searchText))
+        {
+            parameters["strQuery"] = searchText.ToString();
+            if (query.GetValueOrDefault("descriptions") == "1")
+            {
+                parameters["bSearchDescriptions"] = true;
+            }
+        }
+
+        var price = new JObject();
+        var currency = ReadSearchNumber(query.GetValueOrDefault("price_currency"), "price_currency")
+            ?? ReadSearchNumber(query.GetValueOrDefault("currency"), "currency");
+        if (currency.HasValue)
+        {
+            price["eCurrency"] = currency.Value;
+        }
+
+        if (ReadSearchNumber(query.GetValueOrDefault("price_min"), "price_min") is { } minimum)
+        {
+            price["unMin"] = minimum;
+        }
+
+        if (ReadSearchNumber(query.GetValueOrDefault("price_max"), "price_max") is { } maximum)
+        {
+            price["unMax"] = maximum;
+        }
+
+        if (price.HasValues)
+        {
+            parameters["price"] = price;
+        }
+
+        var sortColumn = query.GetValueOrDefault("sort_column").FirstOrDefault() ?? fragment.ElementAtOrDefault(1);
+        var sort = ReadSearchNumber(query.GetValueOrDefault("sort"), "sort") ?? (sortColumn switch
+        {
+            "name" => 1,
+            "quantity" => 2,
+            "price" => 3,
+            "popular" => 4,
+            _ => (int?)null
+        });
+        if (sort.HasValue)
+        {
+            parameters["sort"] = sort.Value;
+            var sortDirection = query.GetValueOrDefault("sort_dir").FirstOrDefault() ?? fragment.ElementAtOrDefault(2);
+            var direction = ReadSearchNumber(query.GetValueOrDefault("dir"), "dir") ?? (sortDirection switch
+            {
+                "asc" => 1,
+                "desc" => 2,
+                _ => (int?)null
+            });
+            if (direction.HasValue)
+            {
+                parameters["direction"] = direction.Value;
+            }
+        }
+
+        return parameters;
+    }
+
+    private static int? ReadSearchNumber(string? value, string parameter)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return null;
+        }
+
+        if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ||
+            (number == 0 && parameter == "count"))
+        {
+            throw new InvalidOperationException($"The Steam search URL has an invalid {parameter} parameter.");
+        }
+
+        return number;
+    }
+
+    private static WatchItemDto ParseSearchResult(JToken token)
+    {
+        if (token is not JObject row ||
+            row["asset_description"] is not JObject description ||
+            row["strHash"] is not JValue { Value: string hash } || string.IsNullOrWhiteSpace(hash) ||
+            row["strMinSellSubtotal"] is not JValue { Value: string price } ||
+            !TryParseSteamPriceText(price, out var amount) ||
+            !int.TryParse(description["appid"]?.ToString(), out var appId) || appId <= 0 ||
+            !short.TryParse(row["cSellOrders"]?.ToString(), out var quantity) || quantity < 0)
+        {
+            throw new InvalidOperationException("Steam returned an incomplete market search result.");
+        }
+
+        var name = (description["market_hash_name"] as JValue)?.Value as string ?? hash;
+        var listingName = (description["market_bucket_group_id"] as JValue)?.Value as string;
+        if (string.IsNullOrWhiteSpace(listingName))
+        {
+            listingName = name;
+        }
+
+        var icon = (description["icon_url"] as JValue)?.Value as string;
+        return new WatchItemDto
+        {
+            Name = name,
+            Price = amount,
+            Quantity = quantity,
+            ListingUrl = $"https://steamcommunity.com/market/listings/{appId}/{Uri.EscapeDataString(listingName)}",
+            ImageUrl = string.IsNullOrWhiteSpace(icon)
+                ? null
+                : $"https://community.akamai.steamstatic.com/economy/image/{Uri.EscapeDataString(icon)}/62fx62f"
+        };
     }
 
     private static WatchItemDto ParseListingFromAnchor(IWebElement anchor)

@@ -1,4 +1,4 @@
-﻿namespace SteamApp.Application.Caching
+namespace SteamApp.Application.Caching
 {
     public static class CacheKeys
     {
@@ -15,7 +15,7 @@
 
         public const string BatchPage = "v1:batch-page:{0}:{1}:{2}";
 
-        public const string ManualCheckSteamListing = "v1:manual-check:steam-listing:{0}";
+        public const string ManualCheckSteamListing = "v2:manual-check:steam-listing:{0}";
 
         public const string ManualCheckSteamRateLimit = "v1:manual-check:steam-rate-limit";
 

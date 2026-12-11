@@ -9,11 +9,12 @@ import { EXTERNAL_LINK_DISCLOSURE_STORAGE_KEY } from '../services/external-link-
   standalone: true,
   imports: [ExternalLinkDirective],
   template: `
-    <a [steamExternalLink]="url" steamExternalLinkReturnUrl="/games">Open</a>
+    <a [steamExternalLink]="url" [steamExternalLinkResolver]="resolver" steamExternalLinkReturnUrl="/games">Open</a>
   `,
 })
 class ExternalLinkHostComponent {
   url: string | null = 'https://backpack.tf/stats';
+  resolver: string | null = null;
 }
 
 describe('ExternalLinkDirective', () => {
@@ -71,6 +72,17 @@ describe('ExternalLinkDirective', () => {
       '_blank',
       'noopener,noreferrer',
     );
+  });
+
+  it('lets the browser open the resolver directly with opener and referrer protection', () => {
+    localStorage.setItem(EXTERNAL_LINK_DISCLOSURE_STORAGE_KEY, 'accepted');
+    component.resolver = '/manual-checks/open-listing?url=example';
+    fixture.detectChanges();
+
+    const anchor = fixture.nativeElement.querySelector('a') as HTMLAnchorElement;
+    expect(anchor.getAttribute('href')).toBe(component.resolver);
+    expect(anchor.target).toBe('_blank');
+    expect(anchor.rel).toBe('noopener noreferrer');
   });
 
   it('keeps untrusted web URLs openable with a warning tooltip', () => {

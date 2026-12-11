@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ClipboardModule } from '@angular/cdk/clipboard';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
 
@@ -8,7 +9,7 @@ import { ManualCheckProductTrace } from '../../models';
   selector: 'steam-manual-check-steam-result-dialog',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatDialogModule, MatButtonModule],
+  imports: [MatDialogModule, MatButtonModule, ClipboardModule],
   template: `
     <h2 mat-dialog-title>Steam API result</h2>
     <mat-dialog-content class="steam-result">
@@ -20,6 +21,16 @@ import { ManualCheckProductTrace } from '../../models';
       <pre tabindex="0" aria-label="Steam API result JSON">{{ formattedResult }}</pre>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
+      <span role="status">{{ copyStatus() }}</span>
+      <button
+        mat-button
+        type="button"
+        [disabled]="!data.steamApiResultJson"
+        [cdkCopyToClipboard]="data.steamApiResultJson ?? ''"
+        [cdkCopyToClipboardAttempts]="3"
+        (cdkCopyToClipboardCopied)="copyStatus.set($event ? 'Copied' : 'Could not copy')">
+        Copy result
+      </button>
       <button mat-flat-button type="button" mat-dialog-close>Close</button>
     </mat-dialog-actions>
   `,
@@ -35,6 +46,7 @@ import { ManualCheckProductTrace } from '../../models';
 export class ManualCheckSteamResultDialogComponent {
   readonly data = inject<ManualCheckProductTrace>(MAT_DIALOG_DATA);
   readonly formattedResult = this.formatJson(this.data.steamApiResultJson);
+  readonly copyStatus = signal('');
 
   private formatJson(value: string | null): string {
     if (value === null) {

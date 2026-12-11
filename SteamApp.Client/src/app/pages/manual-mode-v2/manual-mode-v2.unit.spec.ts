@@ -14,6 +14,7 @@ import { ManualCheckSteamResultDialogComponent } from './manual-check-steam-resu
 import { ManualCheckMatchesDialogComponent } from './manual-check-matches-dialog.component';
 import { ManualCheckTraceDialogComponent } from './manual-check-trace-dialog.component';
 import { AdvancedStockDialogComponent } from './advanced-stock-dialog.component';
+import { EditProductDialogComponent } from './edit-product-dialog.component';
 import { ManualModeV2 } from './manual-mode-v2';
 
 describe('ManualModeV2 external link disclosure', () => {
@@ -1084,6 +1085,75 @@ describe('ManualModeV2 external link disclosure', () => {
     expect(product.currentStock).toBe(-10);
   });
 
+  it('updates the edited card and its listing link while preserving selection and stock', () => {
+    const product = {
+      productId: 6, gameUrlId: 2, productName: 'Original', rating: 1, isActive: true,
+      currentStock: 4, fullUrl: 'https://example.com/Original',
+    } as GameUrlProduct;
+    component.products = [product];
+    component.selectedProductIds.add(6);
+    component.searchByNameFilterControl.setValue('renamed');
+    const refreshed = new Subject<GameUrlProduct[]>();
+    gameUrlProductService.existsByGameUrl.and.returnValue(refreshed);
+    dialog.open.and.returnValue({ afterClosed: () => of({ name: 'Renamed', rating: null, isActive: true }) });
+
+    component.openProductEditor(product);
+
+    expect(dialog.open).toHaveBeenCalledOnceWith(EditProductDialogComponent, jasmine.objectContaining({ data: 6 }));
+    expect(component.productsFiltered).toEqual([jasmine.objectContaining({ productName: 'Renamed', rating: null })]);
+    expect(product.fullUrl).toBe('');
+    refreshed.next([{ ...product, fullUrl: 'https://example.com/Renamed', currentStock: 2 }]);
+    expect(product.fullUrl).toBe('https://example.com/Renamed');
+    expect(product.currentStock).toBe(4);
+    expect(component.isProductSelected(6)).toBeTrue();
+  });
+
+  it('removes a deactivated product and its selection from the active grid', () => {
+    const product = { productId: 6, gameUrlId: 2, productName: 'Original' } as GameUrlProduct;
+    component.products = [product];
+    component.productsFiltered = [product];
+    component.selectedProductIds.add(6);
+    dialog.open.and.returnValue({ afterClosed: () => of({ name: 'Original', rating: null, isActive: false }) });
+
+    component.openProductEditor(product);
+
+    expect(component.productsFiltered).toEqual([]);
+    expect(component.isProductSelected(6)).toBeFalse();
+    expect(gameUrlProductService.existsByGameUrl).not.toHaveBeenCalled();
+  });
+
+  it('leaves the product alone when the editor is canceled', () => {
+    const product = { productId: 6, gameUrlId: 2, productName: 'Original' } as GameUrlProduct;
+    component.products = [product];
+    dialog.open.and.returnValue({ afterClosed: () => of(undefined) });
+
+    component.openProductEditor(product);
+
+    expect(component.products).toEqual([product]);
+    expect(product.productName).toBe('Original');
+    expect(gameUrlProductService.existsByGameUrl).not.toHaveBeenCalled();
+  });
+
+  it('keeps the active grid empty on polling after deactivating its last product', fakeAsync(() => {
+    const running = runDetail('Running', 0, 0);
+    running.setup.products = [{
+      productId: 5, productName: 'Original', gameUrlId: 2, gameUrlName: 'Market',
+      fullUrl: '', tags: [], rating: null,
+    }];
+    manualCheckService.getRun.and.returnValue(of(running));
+    dialog.open.and.returnValue({ afterClosed: () => of(77) });
+    component.automatedCheckHistoryButtonClicked();
+    tick(0);
+    expect(component.productsFiltered.length).toBe(1);
+
+    dialog.open.and.returnValue({ afterClosed: () => of({ name: 'Original', rating: null, isActive: false }) });
+    component.openProductEditor(component.productsFiltered[0]);
+    tick(2000);
+
+    expect(component.productsFiltered).toEqual([]);
+    component.ngOnDestroy();
+  }));
+
 
   it('previews forward and reverse ranges without selecting, then applies the previewed range', () => {
     component.productsFiltered = [3, 1, 4, 2].map(productId => ({ productId })) as GameUrlProduct[];
@@ -1299,6 +1369,61 @@ describe('ManualModeV2 external link disclosure', () => {
       ManualCheckSteamResultDialogComponent,
       jasmine.objectContaining({ data: availableTrace }),
     );
+    component.ngOnDestroy();
+  }));
+
+  it('routes a saved Steam product link through the resolver before a check', () => {
+    const aliasUrl = 'https://steamcommunity.com/market/listings/440/L%27Etranger';
+    const link = component.getProductResolverUrl({
+      productId: 5,
+      productName: "L'Etranger",
+      gameUrlId: 2,
+      gameUrlName: 'Market',
+      fullUrl: aliasUrl,
+      tags: [],
+      rating: null,
+      isActive: true,
+      currentStock: 0,
+    });
+
+    const destination = new URL(link!, window.location.origin);
+    expect(destination.pathname).toBe('/manual-checks/open-listing');
+    expect(destination.searchParams.get('url')).toBe(aliasUrl);
+  });
+
+  it('uses the canonical link from a check for an existing product', fakeAsync(() => {
+    const aliasUrl = 'https://steamcommunity.com/market/listings/440/Strange%20Specialized%20Killstreak%20L%27Etranger';
+    const canonicalUrl = 'https://steamcommunity.com/market/listings/440/Strange%20Specialized%20Killstreak%20L%27%C3%89tranger';
+    const product = {
+      productId: 5,
+      productName: "Strange Specialized Killstreak L'Etranger",
+      gameUrlId: 2,
+      gameUrlName: 'Market',
+      fullUrl: aliasUrl,
+      tags: [],
+      rating: null,
+    };
+    const run = runDetail('Succeeded', 1, 0);
+    run.setup.products = [product];
+    run.results.productTraces = [{
+      productId: product.productId,
+      productName: product.productName,
+      fullUrl: canonicalUrl,
+      matchEvaluated: true,
+      matched: false,
+      matchedAssetCount: 0,
+      steamApiResultJson: '{"success":true}',
+      durationMilliseconds: 1,
+    }];
+    dialog.open.and.returnValue({ afterClosed: () => of(77) });
+    manualCheckService.getRun.and.returnValue(of(run));
+
+    component.automatedCheckHistoryButtonClicked();
+    tick(0);
+
+    expect(component.getProductListingUrl(component.products[0])).toBe(canonicalUrl);
+    expect(component.getProductResolverUrl(component.products[0])).toBeNull();
+    expect(component.products[0].fullUrl).toBe(aliasUrl);
     component.ngOnDestroy();
   }));
 

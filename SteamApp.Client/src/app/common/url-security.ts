@@ -8,6 +8,22 @@ const TRUSTED_EXTERNAL_HOST_SUFFIXES = [
 
 const STEAM_OPEN_URL_PREFIX = 'steam://openurl/';
 
+export function steamMarketListingAppId(value: string): string | undefined {
+  const url = parseWebUrl(value);
+  if (
+    !value.startsWith('https://') ||
+    !url ||
+    url.port ||
+    url.username ||
+    url.password ||
+    !['steamcommunity.com', 'www.steamcommunity.com'].includes(url.hostname)
+  ) {
+    return undefined;
+  }
+
+  return /^\/market\/listings\/([1-9]\d*)\/[^/]+$/.exec(url.pathname)?.[1];
+}
+
 export function safeExternalUrl(value: string | null | undefined): string | null {
   const url = parseWebUrl(value);
   if (!url) {

@@ -83,6 +83,7 @@ public sealed class ManualCheckExecutionService(
                         setup.BypassCache,
                         userAgent,
                         productCancellation.Token);
+                    productTrace.FullUrl = ManualCheckMatcher.GetCanonicalListingUrl(product.FullUrl, listing);
                     productTrace.SteamApiResultJson = JsonConvert.SerializeObject(listing);
                     successfulProducts++;
 
@@ -110,6 +111,7 @@ public sealed class ManualCheckExecutionService(
                     productTrace.MatchedAssetCount = match?.MatchedAssets.Count ?? 0;
                     if (match is not null)
                     {
+                        match.FullUrl = productTrace.FullUrl;
                         foreach (var matchedAsset in match.MatchedAssets)
                         {
                             matchedAsset.PriceRangeMatched = setup.PriceRange is not null && matchedAsset.PriceMinorUnits.HasValue

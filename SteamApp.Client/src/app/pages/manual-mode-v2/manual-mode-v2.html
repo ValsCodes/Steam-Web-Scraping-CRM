@@ -553,6 +553,11 @@
                                 <mat-menu #productAutomatedActionsMenu="matMenu" xPosition="before"
                                     panelClass="table-actions-menu">
                                     <button type="button" mat-menu-item
+                                        [disabled]="isProductRemoved(product.productId) || isProductRelationUpdating(product.productId)"
+                                        (click)="openProductEditor(product)">
+                                        Edit product
+                                    </button>
+                                    <button type="button" mat-menu-item
                                         [disabled]="automatedRunActive || automationUnavailable || isProductRemoved(product.productId)"
                                         (click)="automatedCheckProduct(product)">
                                         Automated check
@@ -588,9 +593,10 @@
                                 </mat-menu>
                             </div>
 
-                            <a [steamExternalLink]="getProductOpenUrl(product.fullUrl)"
+                            <a [steamExternalLink]="getProductOpenUrl(getProductListingUrl(product))"
+                                [steamExternalLinkResolver]="getProductResolverUrl(product)"
                                 class="flex flex-1 flex-col justify-start"
-                                [matTooltip]="getProductOpenTooltip(product.fullUrl)">
+                                [matTooltip]="getProductOpenTooltip(getProductListingUrl(product))">
                                 <strong class="text-sm text-slate-800">
                                     {{ i + 1 }}. {{ product.productName }}
                                 </strong>

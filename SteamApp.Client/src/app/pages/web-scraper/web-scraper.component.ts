@@ -696,7 +696,12 @@ export class WebScraperComponent {
     return openableSteamUrl(this.getShowPageUrl(), this.openInSteamMode());
   }
 
-  getSafeListingUrl(listingName: string | null | undefined): string | null {
+  getSafeListingUrl(listingName: string | null | undefined, listingUrl?: string): string | null {
+    const providedUrl = openableExternalUrl(listingUrl);
+    if (providedUrl?.startsWith('https://steamcommunity.com/market/listings/')) {
+      return providedUrl;
+    }
+
     if (
       this.selectedGame() === null ||
       this.selectedGame()?.internalId === null ||

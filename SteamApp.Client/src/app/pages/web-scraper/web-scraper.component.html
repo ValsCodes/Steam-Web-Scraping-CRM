@@ -203,8 +203,8 @@
                             <td mat-cell *matCellDef="let listing; let i = index">
                         
                                 <a
-                                    [steamExternalLink]="getSafeListingUrl(listing.name)"
-                                    [matTooltip]="externalUrlWarning(getSafeListingUrl(listing.name)) ?? getSafeListingUrl(listing.name) ?? 'Missing URL'"
+                                    [steamExternalLink]="getSafeListingUrl(listing.name, listing.linkUrl)"
+                                    [matTooltip]="externalUrlWarning(getSafeListingUrl(listing.name, listing.linkUrl)) ?? getSafeListingUrl(listing.name, listing.linkUrl) ?? 'Missing URL'"
                                     steamExternalLinkReturnUrl="/web-scraper">
                                     <div class="flex items-center">
                         

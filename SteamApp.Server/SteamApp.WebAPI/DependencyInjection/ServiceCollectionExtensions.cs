@@ -58,7 +58,9 @@ internal static class ServiceCollectionExtensions
         builder.Services.AddScoped<IScrapeHistoryDataService, ScrapeHistoryDataService>();
         builder.Services.AddScoped<IScrapeExecutionService, ScrapeExecutionService>();
         builder.Services.AddScoped<IManualCheckDataService, ManualCheckDataService>();
-        builder.Services.AddScoped<IManualCheckListingSource, SteamManualCheckListingSource>();
+        builder.Services.AddScoped<SteamManualCheckListingSource>();
+        builder.Services.AddScoped<IManualCheckListingSource>(services =>
+            services.GetRequiredService<SteamManualCheckListingSource>());
         builder.Services.AddScoped<IManualCheckExecutionService, ManualCheckExecutionService>();
         builder.Services.AddScoped<IAutomaticQueueDataService, AutomaticQueueDataService>();
         builder.Services.AddScoped<IAutomationAccessService, AutomationAccessService>();

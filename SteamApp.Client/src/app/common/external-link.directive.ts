@@ -14,6 +14,7 @@ export class ExternalLinkDirective implements OnChanges {
 
   @Input('steamExternalLink') targetUrl: string | null | undefined;
   @Input() steamExternalLinkReturnUrl: string | null | undefined;
+  @Input() steamExternalLinkResolver: string | null | undefined;
 
   @HostBinding('attr.href') href: string | null = null;
   @HostBinding('attr.target') target: string | null = null;
@@ -30,6 +31,10 @@ export class ExternalLinkDirective implements OnChanges {
 
   @HostListener('click', ['$event'])
   onClick(event: MouseEvent): void {
+    if (this.steamExternalLinkResolver) {
+      return;
+    }
+
     event.preventDefault();
 
     const result = this.disclosure.openTrustedUrl(
@@ -59,7 +64,8 @@ export class ExternalLinkDirective implements OnChanges {
       return;
     }
 
-    if (!this.disclosure.hasAccepted()) {
+    const hasAccepted = this.disclosure.hasAccepted();
+    if (!this.steamExternalLinkResolver && !hasAccepted) {
       this.href = this.disclosure.getDisclosureUrl(
         openableUrl,
         this.steamExternalLinkReturnUrl ?? this.router.url,
@@ -70,8 +76,8 @@ export class ExternalLinkDirective implements OnChanges {
       return;
     }
 
-    this.href = openableUrl;
-    this.target = '_blank';
+    this.href = this.steamExternalLinkResolver ?? openableUrl;
+    this.target = hasAccepted ? '_blank' : null;
     this.rel = 'noopener noreferrer';
     this.referrerPolicy = 'no-referrer';
   }

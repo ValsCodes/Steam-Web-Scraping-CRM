@@ -256,6 +256,12 @@ export const routes: Routes = [
     },
     children: [
       {
+        path: 'manual-checks/open-listing',
+        loadComponent: () =>
+          import('./pages/manual-mode-v2/open-steam-listing-page').then((m) => m.OpenSteamListingPage),
+        title: 'Open Steam Listing',
+      },
+      {
         path: 'manual-checks',
         loadComponent: () =>
           import('./pages/manual-mode-v2/manual-mode-v2').then((m) => m.ManualModeV2),

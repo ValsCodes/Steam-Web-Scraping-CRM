@@ -34,6 +34,23 @@ public sealed class ManualCheckMatcherTests
         Assert.That(ManualCheckMatcher.TryBuildListingUri(url, out _), Is.False);
     }
 
+    [TestCase("L'Étranger", "L%27%C3%89tranger")]
+    [TestCase("A different item", "L%27Etranger")]
+    public void GetCanonicalListingUrl_UsesAnUnambiguousHashNameFromOlderListingData(
+        string secondName,
+        string expectedSegment)
+    {
+        const string prefix = "https://steamcommunity.com/market/listings/440/";
+        var listing = ListingWithAssets(
+            ("440", "2", "a1", new AssetDetail { MarketHashName = "L'Étranger" }),
+            ("440", "2", "a2", new AssetDetail { MarketHashName = secondName }),
+            ("730", "2", "a3", new AssetDetail { MarketHashName = "A different game" }));
+
+        var url = ManualCheckMatcher.GetCanonicalListingUrl(prefix + "L%27Etranger?filter=1#item", listing);
+
+        Assert.That(url, Is.EqualTo(prefix + expectedSegment + "?filter=1#item"));
+    }
+
     [Test]
     public void MatchProduct_FlattensNestedAssetsAndIgnoresMissingDescriptions()
     {

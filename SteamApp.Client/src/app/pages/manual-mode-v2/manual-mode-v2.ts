@@ -59,6 +59,7 @@ import {
   formatDuration,
   openableExternalUrl,
   openableSteamUrl,
+  steamMarketListingAppId,
 } from '../../common';
 import {
   ManualCheckSetupDialogComponent,
@@ -80,6 +81,7 @@ import {
   ManualCheckMatchesDialogData,
 } from './manual-check-matches-dialog.component';
 import { groupByItemGroup, ItemGroupSection } from '../../common/item-grouping';
+import { EditProductDialogComponent, EditedProduct } from './edit-product-dialog.component';
 import {
   AdvancedStockDialogComponent,
   AdvancedStockDialogData,
@@ -469,6 +471,49 @@ export class ManualModeV2 implements OnInit, OnDestroy {
 
   isStockUpdating(productId: number): boolean {
     return this.stockUpdatingProductIds.has(productId);
+  }
+
+  openProductEditor(product: GameUrlProduct): void {
+    this.dialog.open<EditProductDialogComponent, number, EditedProduct>(EditProductDialogComponent, {
+      data: product.productId,
+      width: '28rem',
+    }).afterClosed().pipe(takeUntil(this.destroy$)).subscribe((saved) => {
+      if (!saved) { return; }
+
+      const current = this.products.find((row) => row.productId === product.productId);
+      if (!current) { return; }
+
+      if (!saved.isActive) {
+        this.products = this.products.filter((row) => row !== current);
+        this.selectedProductIds.delete(current.productId);
+        this.removedProductIds.delete(current.productId);
+      } else {
+        const renamed = current.productName !== saved.name;
+        current.productName = saved.name;
+        current.rating = saved.rating;
+        current.isActive = saved.isActive;
+
+        if (renamed) {
+          current.fullUrl = '';
+          this.gameUrlProductService.existsByGameUrl(current.gameUrlId)
+            .pipe(takeUntil(this.destroy$)).subscribe({
+              next: (rows) => {
+                const refreshed = rows.find((row) => row.productId === current.productId);
+                const displayed = this.products.find((row) =>
+                  row.productId === current.productId && row.gameUrlId === current.gameUrlId);
+                if (displayed && refreshed?.productName === saved.name && displayed.productName === saved.name) {
+                  displayed.fullUrl = refreshed.fullUrl;
+                  this.cdr.markForCheck();
+                }
+              },
+              error: () => { /* The service reports the read error. The saved fields are already applied. */ },
+            });
+        }
+      }
+
+      this.loadFilteredProducts();
+      this.cdr.markForCheck();
+    });
   }
 
   openAdvancedStock(product: GameUrlProduct): void {
@@ -1033,7 +1078,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     this.openTrustedUrls(
       this.productsFiltered
         .filter((product) => this.selectedProductIds.has(product.productId))
-        .map((product) => product.fullUrl),
+        .map((product) => this.getProductListingUrl(product)),
     );
   }
 
@@ -1070,7 +1115,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
 
         const result = this.externalLinkDisclosure.openTrustedUrl(
           openableSteamUrl(
-            this.productsFiltered[productIndex].fullUrl,
+            this.getProductListingUrl(this.productsFiltered[productIndex]),
             this.openInSteamMode,
           ),
           '/manual-checks',
@@ -1120,8 +1165,36 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     return Math.min(5, Math.max(1, Math.trunc(this.batchSize)));
   }
 
+  getProductListingUrl(product: GameUrlProduct): string {
+    const trace = this.automatedProductTraces.get(product.productId);
+    if (
+      this.automatedRun?.gameUrlId === product.gameUrlId &&
+      trace?.productName === product.productName?.trim() &&
+      trace?.steamApiResultJson &&
+      trace.fullUrl
+    ) {
+      return trace.fullUrl;
+    }
+
+    return product.fullUrl;
+  }
+
   getProductOpenUrl(url: string | null | undefined): string | null {
     return openableSteamUrl(url, this.openInSteamMode);
+  }
+
+  getProductResolverUrl(product: GameUrlProduct): string | null {
+    const url = this.getProductListingUrl(product);
+    if (!url || url !== product.fullUrl || !steamMarketListingAppId(url)) {
+      return null;
+    }
+
+    const params = new URLSearchParams({ url });
+    if (this.openInSteamMode) {
+      params.set('steam', '1');
+    }
+
+    return `/manual-checks/open-listing?${params}`;
   }
 
   getProductOpenTooltip(url: string | null | undefined): string {
@@ -1557,7 +1630,8 @@ export class ManualModeV2 implements OnInit, OnDestroy {
 
     if (
       run.setup.products.length > 0 &&
-      (this.products.length === 0 || this.products.some((product) => product.gameUrlId !== run.gameUrlId))
+      ((this.products.length === 0 && this.automatedTargetProductIds.size === 0) ||
+        this.products.some((product) => product.gameUrlId !== run.gameUrlId))
     ) {
       this.products = run.setup.products.map((product) => ({
         ...product,

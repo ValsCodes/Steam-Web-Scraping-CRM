@@ -16,6 +16,9 @@ namespace SteamApp.Application.JsonObjects
         [JsonProperty("total_count")]
         public int TotalCount { get; set; }
 
+        [JsonProperty("market_hash_name", NullValueHandling = NullValueHandling.Ignore)]
+        public string? MarketHashName { get; set; }
+
         [JsonProperty("results_html")]
         public string? ResultsHtml { get; set; }
 

@@ -7,6 +7,8 @@ using System.Text;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.WebUtilities;
+using Newtonsoft.Json.Linq;
 using Moq;
 using Newtonsoft.Json;
 using SteamApp.Application.Caching;
@@ -22,6 +24,45 @@ namespace SteamApp.Tests.Services;
 [TestFixture]
 public sealed class ManualCheckExecutionServiceTests
 {
+    [Test]
+    public async Task ResolveListingUrlAsync_ExistingAlias_UsesOnlyTheSteamDescription()
+    {
+        const string prefix = "https://steamcommunity.com/market/listings/440/";
+        var requests = 0;
+        var handler = new HttpMessageHandlerStub((request, _) =>
+        {
+            requests++;
+            var uri = request.RequestUri!;
+            var query = QueryHelpers.ParseQuery(uri.Query);
+            Assert.Multiple(() =>
+            {
+                Assert.That(uri.Host, Is.EqualTo("steamcommunity.com"));
+                Assert.That(uri.AbsolutePath, Is.EqualTo("/market/actions"));
+                Assert.That(query["q"].ToString(), Is.EqualTo("QueryDescription"));
+                Assert.That(JArray.Parse(query["qp"].ToString()).Values<string>(), Is.EqualTo(new[] { "440", "L'Etranger" }));
+            });
+            return MarketResponse("""{"data":{"appid":440,"market_hash_name":"L'Étranger"}}""", "application/json");
+        });
+        var source = CreateListingSource(handler, Options.Create(new ManualCheckOptions { MaxAttempts = 1 }));
+
+        var result = await source.ResolveListingUrlAsync(prefix + "L%27Etranger?filter=1#item", CancellationToken.None);
+
+        Assert.That(result.Value, Is.EqualTo(prefix + "L%27%C3%89tranger?filter=1#item"));
+        Assert.That(requests, Is.EqualTo(1));
+    }
+
+    [TestCase("https://steamcommunity.com.example/market/listings/440/item")]
+    [TestCase("https://steamcommunity.com/market/listings/440/item/render")]
+    public async Task ResolveListingUrlAsync_InvalidDestination_DoesNotContactSteam(string url)
+    {
+        var handler = new HttpMessageHandlerStub((_, _) => throw new AssertionException("Unexpected HTTP request."));
+        var source = CreateListingSource(handler, Options.Create(new ManualCheckOptions()));
+
+        var result = await source.ResolveListingUrlAsync(url, CancellationToken.None);
+
+        Assert.That(result.Error?.Type, Is.EqualTo(SteamApp.Application.Common.Results.ErrorType.Validation));
+    }
+
     [Test]
     public async Task ExecuteAsync_RetriesThreeTransientFailuresThenSucceeds()
     {
@@ -333,15 +374,20 @@ public sealed class ManualCheckExecutionServiceTests
     [TestCase(true)]
     public async Task ExecuteAsync_ServerRenderedMarketPage_ParsesLegacyAndCurrentPayloads(bool currentFormat)
     {
+        const string itemName = "Strange Specialized Killstreak Scattergun";
+        var requests = 0;
         var handler = new HttpMessageHandlerStub((_, _) =>
-            new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            requests++;
+            return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(
-                    SteamMarketPage("Sheen: Mean Green", currentFormat: currentFormat),
+                    SteamMarketPage("Sheen: Mean Green", currentFormat: currentFormat, itemName: itemName),
                     Encoding.UTF8,
                     "text/html")
-            });
-        var setup = Setup(Product(1, "First"));
+            };
+        });
+        var setup = Setup(Product(1, itemName));
         setup.PriceRange = new ManualCheckPriceRangeDto
         {
             Mode = Wire.ManualCheckPriceRangeModeEnum.Above,
@@ -352,6 +398,7 @@ public sealed class ManualCheckExecutionServiceTests
 
         await service.ExecuteAsync(14, CancellationToken.None, CancellationToken.None);
 
+        Assert.That(requests, Is.EqualTo(1));
         data.Verify(x => x.CompleteAsync(
             14,
             ManualCheckRunStatusEnum.Succeeded,
@@ -370,6 +417,163 @@ public sealed class ManualCheckExecutionServiceTests
                 results.Matches[0].MatchedAssets[0].PriceCurrencyCode == "EUR" &&
                 results.Matches[0].MatchedAssets[0].PriceRangeMatched == false &&
                 results.Matches[0].MatchedAssets[0].Descriptions[0].Value == "Sheen: Mean Green"),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [TestCase("Force-A-Nature", "Force-a-Nature", "Force-a-Nature")]
+    [TestCase("L'Etranger", "L'Étranger", "L%27%C3%89tranger")]
+    public async Task ExecuteAsync_AliasHasEmptyEmbeddedListings_QueriesAndLinksCanonicalMarketName(
+        string aliasItem,
+        string canonicalItem,
+        string encodedItem)
+    {
+        const string itemPrefix = "Strange Specialized Killstreak ";
+        var alias = itemPrefix + aliasItem;
+        var canonical = itemPrefix + canonicalItem;
+        var canonicalUrl = "https://steamcommunity.com/market/listings/440/Strange%20Specialized%20Killstreak%20" + encodedItem;
+        var requests = new List<string>();
+        var handler = new HttpMessageHandlerStub((request, _) =>
+        {
+            var query = QueryHelpers.ParseQuery(request.RequestUri!.Query);
+            if (request.RequestUri.AbsolutePath != "/market/actions")
+            {
+                requests.Add("page");
+                return MarketResponse(MarketPageWithQueries(
+                    new
+                    {
+                        queryKey = new object[] { "market", "description", 440, alias },
+                        state = new { data = new { appid = 440, market_hash_name = canonical } }
+                    },
+                    new
+                    {
+                        queryKey = new object[] { "market_item_search", new { appid = 440, strItemName = alias } },
+                        state = new { data = new { pages = new[] { new { eResult = 1, start = 0, total_count = 0, listings = Array.Empty<object>() } } } }
+                    }), "text/html");
+            }
+
+            requests.Add(query["q"].ToString());
+            Assert.Multiple(() =>
+            {
+                Assert.That(JArray.Parse(query["qp"].ToString())[0]!.Value<string>("strItemName"), Is.EqualTo(canonical));
+                Assert.That(query["currency"].ToString(), Is.EqualTo("3"));
+                Assert.That(request.Headers.GetValues("x-valve-request-type"), Is.EqualTo(new[] { "queryAction" }));
+            });
+            return MarketResponse(MarketListingActionResponse);
+        });
+        var data = DataServiceMock(Setup(Product(1, alias)));
+        var service = CreateService(handler, data.Object, maxAttempts: 1);
+
+        await service.ExecuteAsync(34, CancellationToken.None, CancellationToken.None);
+
+        Assert.That(requests, Is.EqualTo(new[] { "page", "QueryListingsForItem" }));
+        data.Verify(x => x.CompleteAsync(34, ManualCheckRunStatusEnum.Succeeded,
+            It.Is<ManualCheckRunResultsDto>(results =>
+                results.Errors.Count == 0 &&
+                results.Matches.Count == 1 &&
+                results.Matches[0].FullUrl == canonicalUrl &&
+                results.ProductTraces[0].FullUrl == canonicalUrl &&
+                results.ProductTraces[0].LowestCheckedPriceMinorUnits == 115),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_MarketShellAndBusyResponse_RetriesListingAction()
+    {
+        const string name = "Strange Specialized Killstreak Black Box";
+        var requests = new List<string>();
+        var listingAttempts = 0;
+        var handler = new HttpMessageHandlerStub((request, _) =>
+        {
+            if (request.RequestUri!.AbsolutePath != "/market/actions")
+            {
+                requests.Add("page");
+                return MarketResponse(MarketPageWithQueries(), "text/html");
+            }
+
+            var query = QueryHelpers.ParseQuery(request.RequestUri.Query);
+            var action = query["q"].ToString();
+            requests.Add(action);
+            if (action == "QueryDescription")
+            {
+                Assert.That(JArray.Parse(query["qp"].ToString()).Values<string>(), Is.EqualTo(new[] { "440", name }));
+                return MarketResponse(JsonConvert.SerializeObject(new { data = new { appid = 440, market_hash_name = name } }));
+            }
+
+            return MarketResponse(++listingAttempts == 1 ? """{"data":{"eResult":10}}""" : MarketListingActionResponse);
+        });
+        var data = DataServiceMock(Setup(Product(1, name)));
+        var service = CreateService(handler, data.Object, maxAttempts: 2);
+
+        await service.ExecuteAsync(35, CancellationToken.None, CancellationToken.None);
+
+        Assert.That(requests, Is.EqualTo(new[] { "page", "QueryDescription", "QueryListingsForItem", "QueryListingsForItem" }));
+        data.Verify(x => x.CompleteAsync(35, ManualCheckRunStatusEnum.Succeeded,
+            It.Is<ManualCheckRunResultsDto>(results => results.Errors.Count == 0 && results.Matches.Count == 1),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_CanonicalListingActionConfirmsZeroListings_CompletesWithoutMatches()
+    {
+        var handler = new HttpMessageHandlerStub((request, _) =>
+        {
+            if (request.RequestUri!.AbsolutePath != "/market/actions")
+            {
+                return MarketResponse(MarketPageWithQueries(new
+                {
+                    queryKey = new object[] { "market", "description", 440, "First" },
+                    state = new { data = new { appid = 440, market_hash_name = "First" } }
+                }), "text/html");
+            }
+
+            return MarketResponse("""{"data":{"eResult":1,"start":0,"total_count":0,"listings":[]}}""");
+        });
+        var data = DataServiceMock(Setup(Product(1, "First")));
+        var service = CreateService(handler, data.Object, maxAttempts: 1);
+
+        await service.ExecuteAsync(36, CancellationToken.None, CancellationToken.None);
+
+        data.Verify(x => x.CompleteAsync(36, ManualCheckRunStatusEnum.Succeeded,
+            It.Is<ManualCheckRunResultsDto>(results =>
+                results.Errors.Count == 0 && results.Matches.Count == 0 && results.ProductTraces[0].MatchEvaluated),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_ListingActionRateLimit_StopsFurtherRequestsAndStoresCooldown()
+    {
+        var requests = 0;
+        var handler = new HttpMessageHandlerStub((request, _) =>
+        {
+            requests++;
+            if (request.RequestUri!.AbsolutePath != "/market/actions")
+            {
+                return MarketResponse(MarketPageWithQueries(new
+                {
+                    queryKey = new object[] { "market", "description", 440, "First" },
+                    state = new { data = new { appid = 440, market_hash_name = "First" } }
+                }), "text/html");
+            }
+
+            var response = MarketResponse("""{"data":{"eResult":84}}""");
+            response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromMinutes(6));
+            return response;
+        });
+        DistributedCacheEntryOptions? cooldown = null;
+        var data = DataServiceMock(Setup(Product(1, "First"), Product(2, "Second")));
+        var cache = StatefulCache(options => cooldown = options);
+        var service = CreateService(handler, data.Object, maxAttempts: 3, cache.Object);
+
+        await service.ExecuteAsync(37, CancellationToken.None, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(requests, Is.EqualTo(2));
+            Assert.That(cooldown?.AbsoluteExpirationRelativeToNow, Is.EqualTo(TimeSpan.FromMinutes(6)));
+        });
+        data.Verify(x => x.FailAsync(37, It.IsAny<string>(),
+            It.Is<ManualCheckRunResultsDto>(results =>
+                results.Errors.Count == 1 && results.Errors[0].HttpStatusCode == 429),
             It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -679,9 +883,6 @@ public sealed class ManualCheckExecutionServiceTests
         TimeSpan? defaultDelay = null,
         IReadOnlyList<string>? userAgents = null)
     {
-        var client = new HttpClient(handler);
-        var factory = new Mock<IHttpClientFactory>();
-        factory.Setup(x => x.CreateClient(ManualCheckOptions.HttpClientName)).Returns(client);
         var options = Options.Create(new ManualCheckOptions
         {
             DelayBetweenRequests = defaultDelay ?? TimeSpan.Zero,
@@ -692,16 +893,27 @@ public sealed class ManualCheckExecutionServiceTests
             MaxAttempts = maxAttempts,
             UserAgents = userAgents?.ToList() ?? ["TestAgent/1.0"]
         });
-        var listingSource = new SteamManualCheckListingSource(
-            factory.Object,
-            options,
-            cache ?? EmptyCache().Object,
-            NullLogger<SteamManualCheckListingSource>.Instance);
+        var listingSource = CreateListingSource(handler, options, cache);
         return new ManualCheckExecutionService(
             listingSource,
             dataService,
             delay ?? new ImmediateManualCheckDelay(),
             NullLogger<ManualCheckExecutionService>.Instance);
+    }
+
+    private static SteamManualCheckListingSource CreateListingSource(
+        HttpMessageHandler handler,
+        IOptions<ManualCheckOptions> options,
+        IDistributedCache? cache = null)
+    {
+        var client = new HttpClient(handler);
+        var factory = new Mock<IHttpClientFactory>();
+        factory.Setup(x => x.CreateClient(ManualCheckOptions.HttpClientName)).Returns(client);
+        return new SteamManualCheckListingSource(
+            factory.Object,
+            options,
+            cache ?? EmptyCache().Object,
+            NullLogger<SteamManualCheckListingSource>.Instance);
     }
 
     private static Mock<IManualCheckDataService> DataServiceMock(ManualCheckSetupDto setup)
@@ -805,13 +1017,19 @@ public sealed class ManualCheckExecutionServiceTests
         string descriptionValue,
         int price = 100,
         int fee = 15,
-        bool currentFormat = false)
+        bool currentFormat = false,
+        string itemName = "First")
     {
         var queryData = JsonConvert.SerializeObject(new
         {
             mutations = Array.Empty<object>(),
             queries = new object[]
             {
+                new
+                {
+                    queryKey = new object[] { "market", "description", 440, itemName },
+                    state = new { data = new { appid = 440, market_hash_name = itemName } }
+                },
                 new
                 {
                     state = new
@@ -837,7 +1055,7 @@ public sealed class ManualCheckExecutionServiceTests
                                                 appid = 440,
                                                 classid = "class-1",
                                                 instanceid = "instance-1",
-                                                market_name = "First",
+                                                market_name = itemName,
                                                 icon_url = "icon",
                                                 descriptions = new object[]
                                                 {
@@ -863,7 +1081,7 @@ public sealed class ManualCheckExecutionServiceTests
                             }
                         }
                     },
-                    queryKey = new object[] { "market_item_search", new { appid = 440 } }
+                    queryKey = new object[] { "market_item_search", new { appid = 440, strItemName = itemName } }
                 }
             }
         });
@@ -879,6 +1097,34 @@ public sealed class ManualCheckExecutionServiceTests
 
         return $"<!DOCTYPE html><html><script>window.SSR.renderContext=JSON.parse({JsonConvert.SerializeObject(renderContext)});</script></html>";
     }
+
+    private static string MarketPageWithQueries(params object[] queries)
+    {
+        var queryData = JsonConvert.SerializeObject(new { queries });
+        var ssrData = JsonConvert.SerializeObject(new { renderContext = new { queryData } });
+        return $"<!DOCTYPE html><html><script id=\"valve-ssr-data\" type=\"application/json\">{ssrData}</script></html>";
+    }
+
+    private static HttpResponseMessage MarketResponse(string body, string contentType = "application/json") =>
+        new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, contentType) };
+
+    private const string MarketListingActionResponse = """
+        {
+          "data": {
+            "eResult": 1,
+            "start": 0,
+            "total_count": 1,
+            "listings": [{
+              "listingid": "listing-1",
+              "unPrice": 100,
+              "unFee": 15,
+              "eCurrency": 3,
+              "description": { "appid": 440, "descriptions": [{ "value": "Sheen: Mean Green" }] },
+              "asset": { "appid": 440, "contextid": "2", "assetid": "asset-1" }
+            }]
+          }
+        }
+        """;
 
     private sealed class ImmediateManualCheckDelay : IManualCheckDelay
     {

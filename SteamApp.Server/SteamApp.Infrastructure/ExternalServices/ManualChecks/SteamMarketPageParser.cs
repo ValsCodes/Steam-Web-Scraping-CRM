@@ -1,6 +1,7 @@
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SteamApp.Application.JsonObjects;
+using System.Globalization;
 
 namespace SteamApp.Infrastructure.ExternalServices.ManualChecks;
 
@@ -10,61 +11,113 @@ public static class SteamMarketPageParser
     private const string RenderContextName = "window.SSR.renderContext";
     private const string JsonParseCall = "JSON.parse(";
 
-    public static bool TryParseListing(string html, out Listing listing)
+    public static JArray? ReadQueries(string html)
     {
-        listing = new Listing();
-
         try
         {
             var renderContext = ReadCurrentRenderContext(html) ?? ReadLegacyRenderContext(html);
-            if (renderContext is null)
+            return renderContext?["queryData"] switch
             {
-                return false;
-            }
-
-            var queryDataJson = renderContext.Value<string>("queryData");
-            if (string.IsNullOrWhiteSpace(queryDataJson))
-            {
-                return false;
-            }
-
-            var marketQuery = JObject.Parse(queryDataJson)["queries"]?
-                .Children<JObject>()
-                .FirstOrDefault(query =>
-                    string.Equals(
-                        query["queryKey"]?.First?.Value<string>(),
-                        "market_item_search",
-                        StringComparison.Ordinal));
-            var pages = marketQuery?["state"]?["data"]?["pages"]?.Children<JObject>().ToList();
-            if (pages is null)
-            {
-                return false;
-            }
-
-            listing = new Listing
-            {
-                Success = true,
-                Start = pages.FirstOrDefault()?.Value<int?>("start") ?? 0,
-                TotalCount = pages.FirstOrDefault()?.Value<int?>("total_count") ?? 0,
-                ListingInfo = new Dictionary<string, ListingInfo>()
+                JValue { Value: string json } when !string.IsNullOrWhiteSpace(json) =>
+                    JObject.Parse(json)["queries"] as JArray,
+                JObject queryData => queryData["queries"] as JArray,
+                _ => null
             };
-
-            foreach (var page in pages)
-            {
-                foreach (var sellListing in page["listings"]?.Children<JObject>() ?? [])
-                {
-                    AddAsset(listing, sellListing);
-                }
-            }
-
-            listing.PageSize = listing.ListingInfo?.Count ?? 0;
-            return true;
         }
         catch (JsonException)
         {
-            listing = new Listing();
-            return false;
+            return null;
         }
+    }
+
+    public static string? ReadCanonicalName(JArray queries, int appId, string requestedName)
+    {
+        var appIdText = appId.ToString(CultureInfo.InvariantCulture);
+        foreach (var query in queries.OfType<JObject>())
+        {
+            if (query["queryKey"] is JArray { Count: >= 4 } key &&
+                key[0]?.ToString() == "market" && key[1]?.ToString() == "description" &&
+                key[2]?.ToString() == appIdText && key[3]?.ToString() == requestedName &&
+                query["state"] is JObject state && state["data"] is JObject description)
+            {
+                return ReadCanonicalName(description, appId);
+            }
+        }
+
+        return null;
+    }
+
+    public static string? ReadCanonicalName(JObject description, int appId) =>
+        description["appid"]?.ToString() == appId.ToString(CultureInfo.InvariantCulture) &&
+        description["market_hash_name"] is JValue { Value: string name } &&
+        !string.IsNullOrWhiteSpace(name)
+            ? name
+            : null;
+
+    public static Listing? ReadEmbeddedListing(JArray queries, int appId, string canonicalName)
+    {
+        var appIdText = appId.ToString(CultureInfo.InvariantCulture);
+        foreach (var query in queries.OfType<JObject>())
+        {
+            if (query["queryKey"] is JArray { Count: >= 2 } key &&
+                key[0]?.ToString() == "market_item_search" && key[1] is JObject parameters &&
+                parameters["appid"]?.ToString() == appIdText &&
+                parameters["strItemName"]?.ToString() == canonicalName &&
+                query["state"] is JObject state && state["data"] is JObject data &&
+                data["pages"] is JArray pages)
+            {
+                return ReadListingPages(pages);
+            }
+        }
+
+        return null;
+    }
+
+    public static Listing? ReadActionListing(JObject page) =>
+        page["eResult"]?.ToString() == "1" ? ReadListingPages([page]) : null;
+
+    private static Listing? ReadListingPages(IEnumerable<JToken> pages)
+    {
+        var listing = new Listing
+        {
+            Success = true,
+            ListingInfo = new Dictionary<string, ListingInfo>()
+        };
+        var firstPage = true;
+        try
+        {
+            foreach (var token in pages)
+            {
+                if (token is not JObject page ||
+                    (page["eResult"] is { } result && result.ToString() != "1") ||
+                    !int.TryParse(page["start"]?.ToString(), out var start) || start < 0 ||
+                    !int.TryParse(page["total_count"]?.ToString(), out var totalCount) || totalCount < 0 ||
+                    page["listings"] is not JArray rows ||
+                    (totalCount == 0 && rows.Count != 0))
+                {
+                    return null;
+                }
+
+                if (firstPage)
+                {
+                    listing.Start = start;
+                    listing.TotalCount = totalCount;
+                    firstPage = false;
+                }
+
+                foreach (var row in rows.OfType<JObject>())
+                {
+                    AddAsset(listing, row);
+                }
+            }
+        }
+        catch (Exception exception) when (exception is JsonException or FormatException or OverflowException or InvalidCastException or ArgumentException)
+        {
+            return null;
+        }
+
+        listing.PageSize = listing.ListingInfo.Count;
+        return !firstPage && (listing.TotalCount == 0 || listing.PageSize > 0) ? listing : null;
     }
 
     private static JObject? ReadCurrentRenderContext(string html)

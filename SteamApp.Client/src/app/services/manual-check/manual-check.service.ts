@@ -21,6 +21,13 @@ export class ManualCheckService {
 
   constructor(private readonly http: HttpClient) {}
 
+  resolveListingUrl(url: string): Observable<string> {
+    return this.http.get(`${this.baseUrl}/listing-url`, {
+      params: { url },
+      responseType: 'text',
+    });
+  }
+
   getConditionOperators(): Observable<ManualCheckConditionOperator[]> {
     return this.http
       .get<ManualCheckConditionOperator[]>(`${this.baseUrl}/condition-operators`)

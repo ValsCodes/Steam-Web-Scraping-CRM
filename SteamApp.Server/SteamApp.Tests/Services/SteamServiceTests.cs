@@ -1,4 +1,8 @@
+using System.Net;
+using Microsoft.AspNetCore.WebUtilities;
 using Moq;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using OpenQA.Selenium;
 using SteamApp.Domain.Entities;
 using SteamApp.Domain.Enums;
@@ -87,6 +91,99 @@ public sealed class SteamServiceTests
         Assert.That(
             async () => await service.ScrapePage(1, 1),
             Throws.Exception.With.Message.Contains("placeholder"));
+    }
+
+    [TestCase("&page={0}", 0, 10, 10)]
+    [TestCase("#p{0}_price_asc", 0, 10, 10)]
+    [TestCase("&start={0}&count=2", 1, 2, 2)]
+    public async Task ScrapePage_UsesSavedFiltersAndPaginationAcrossPages(
+        string pagination,
+        int firstStart,
+        int secondStart,
+        int count)
+    {
+        var offsets = new List<int>();
+        using var handler = new HttpMessageHandlerStub((request, _) =>
+        {
+            var uri = request.RequestUri!;
+            var query = QueryHelpers.ParseQuery(uri.Query);
+            var parameters = (JObject)JArray.Parse(query["qp"].ToString())[0]!;
+            var start = parameters.Value<int>("start");
+            offsets.Add(start);
+            Assert.Multiple(() =>
+            {
+                Assert.That(request.Method, Is.EqualTo(HttpMethod.Get));
+                Assert.That(uri.GetLeftPart(UriPartial.Path), Is.EqualTo("https://steamcommunity.com/market/actions"));
+                Assert.That(query["q"].ToString(), Is.EqualTo("Search"));
+                Assert.That(request.Headers.GetValues("x-valve-request-type"), Is.EqualTo(new[] { "queryAction" }));
+                Assert.That(parameters.Value<int>("appid"), Is.EqualTo(440));
+                Assert.That(parameters.Value<string>("strQuery"), Is.EqualTo("Team Captain"));
+                Assert.That(parameters["filters"]!["Quality"]!.Values<string>(), Is.EqualTo(new[] { "Unique", "strange" }));
+                Assert.That(parameters["filters"]!["Type"]!.Values<string>(), Is.EqualTo(new[] { "misc" }));
+                Assert.That(parameters["filters"]!["Collection"], Is.Null);
+                Assert.That(parameters["price"]!.Value<int>("eCurrency"), Is.EqualTo(3));
+                Assert.That(parameters["price"]!.Value<int>("unMax"), Is.EqualTo(2500));
+                Assert.That(parameters.Value<int>("count"), Is.EqualTo(count));
+                if (pagination.Contains("_price_asc", StringComparison.Ordinal))
+                {
+                    Assert.That(parameters.Value<int>("sort"), Is.EqualTo(3));
+                    Assert.That(parameters.Value<int>("direction"), Is.EqualTo(1));
+                }
+            });
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(JsonConvert.SerializeObject(new
+                {
+                    data = new
+                    {
+                        eResult = 1,
+                        start,
+                        results = new[]
+                        {
+                            new
+                            {
+                                strHash = $"Other {start}",
+                                cSellOrders = 5,
+                                strMinSellSubtotal = "€12.00",
+                                asset_description = new { appid = 440, icon_url = "other" }
+                            },
+                            new
+                            {
+                                strHash = $"Team Captain {start}",
+                                cSellOrders = 3,
+                                strMinSellSubtotal = "€1.97",
+                                asset_description = new { appid = 440, icon_url = "icon" }
+                            }
+                        }
+                    }
+                }))
+            };
+        });
+        var factory = new Mock<IHttpClientFactory>();
+        factory.Setup(x => x.CreateClient(SteamService.HttpClientName)).Returns(() => new HttpClient(handler, disposeHandler: false));
+        var repository = new Mock<ISteamRepository>();
+        repository.Setup(x => x.GetGameUrl(1)).ReturnsAsync(new GameUrl
+        {
+            ScrapingModeId = (long)ScrapingModeEnum.Batch,
+            PartialUrl = "https://steamcommunity.com/market/search?appid=440&q=Team+Captain&currency=3&price_max=2500" +
+                         "&category_440_Quality%5B%5D=tag_Unique&category_440_Quality%5B%5D=tag_strange" +
+                         "&category_440_Collection%5B%5D=any&category_Type=misc" + pagination
+        });
+        var service = new SteamService(repository.Object, factory.Object);
+
+        var firstPage = (await service.ScrapePage(1, 1)).ToArray();
+        var secondPage = (await service.ScrapePage(1, 2)).ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(offsets, Is.EqualTo(new[] { firstStart, secondStart }));
+            Assert.That(firstPage.Select(item => item.Name), Is.EqualTo(new[] { $"Team Captain {firstStart}", $"Other {firstStart}" }));
+            Assert.That(secondPage[0].Name, Is.EqualTo($"Team Captain {secondStart}"));
+            Assert.That(firstPage[0].Price, Is.EqualTo(1.97).Within(0.001));
+            Assert.That(firstPage[0].Quantity, Is.EqualTo(3));
+            Assert.That(firstPage[0].ListingUrl, Is.EqualTo($"https://steamcommunity.com/market/listings/440/Team%20Captain%20{firstStart}"));
+            Assert.That(firstPage[0].ImageUrl, Is.EqualTo("https://community.akamai.steamstatic.com/economy/image/icon/62fx62f"));
+        });
     }
 
     [Test]

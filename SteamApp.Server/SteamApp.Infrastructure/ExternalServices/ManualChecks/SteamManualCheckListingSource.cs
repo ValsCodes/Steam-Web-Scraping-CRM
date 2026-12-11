@@ -7,8 +7,11 @@ using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using SteamApp.Application.Abstractions.Services;
 using SteamApp.Application.Caching;
+using SteamApp.Application.Common.Results;
+using SteamApp.Application.Features.ManualChecks;
 using SteamApp.Application.JsonObjects;
 using SteamApp.Infrastructure.Caching;
 
@@ -23,6 +26,48 @@ public sealed class SteamManualCheckListingSource(
     private static readonly TimeSpan SteamListingCacheDuration = TimeSpan.FromMinutes(20);
 
     public TimeSpan DefaultCheckDelay => options.Value.DelayBetweenRequests;
+
+    public async Task<Result<string>> ResolveListingUrlAsync(string url, CancellationToken cancellationToken)
+    {
+        if (url.Length > 2048 || !ManualCheckMatcher.TryBuildListingUri(url, out var querySource))
+        {
+            return InvalidListingUrl();
+        }
+
+        var uri = new Uri(url);
+        var segments = uri.AbsolutePath.Split('/');
+        if (segments.Length != 5 || segments[1] != "market" || segments[2] != "listings" ||
+            !int.TryParse(segments[3], NumberStyles.None, CultureInfo.InvariantCulture, out var appId) ||
+            appId <= 0 || string.IsNullOrWhiteSpace(segments[4]))
+        {
+            return InvalidListingUrl();
+        }
+
+        var requestedName = Uri.UnescapeDataString(segments[4]);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            var canonicalName = await QueryCanonicalNameAsync(querySource!, appId, requestedName, SelectUserAgent(0), timeout.Token);
+            return string.IsNullOrWhiteSpace(canonicalName) || canonicalName is "." or ".."
+                ? Result<string>.Failure(new Error("steam.listing.name", "Steam could not confirm the item's market name.", ErrorType.NotFound))
+                : Result<string>.Success(ManualCheckMatcher.ReplaceListingName(uri, canonicalName));
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return ListingResolutionUnavailable();
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TimeoutException)
+        {
+            return ListingResolutionUnavailable();
+        }
+    }
+
+    private static Result<string> InvalidListingUrl() =>
+        Result<string>.Failure(new Error("steam.listing.url", "Enter a valid Steam Market item URL.", ErrorType.Validation));
+
+    private static Result<string> ListingResolutionUnavailable() =>
+        Result<string>.Failure(new Error("steam.listing.unavailable", "Steam's market name lookup is temporarily unavailable.", ErrorType.Unavailable));
 
     public async Task<Listing> FetchListingAsync(
         Uri uri,
@@ -83,10 +128,84 @@ public sealed class SteamManualCheckListingSource(
         string userAgent,
         CancellationToken cancellationToken)
     {
+        SteamScrapeDestination.RequireMarketUrl(uri.AbsoluteUri);
+        var client = httpClientFactory.CreateClient(ManualCheckOptions.HttpClientName);
+        var (payload, contentType, _) = await FetchSteamResponseAsync(client, uri, userAgent, cancellationToken);
+        if (!IsHtmlResponse(contentType, payload))
+        {
+            return ParseListingJson(payload, contentType);
+        }
+
+        var segments = uri.AbsolutePath.Trim('/').Split('/');
+        var queries = SteamMarketPageParser.ReadQueries(payload);
+        if (queries is null || segments.Length < 4 ||
+            !segments[1].Equals("listings", StringComparison.OrdinalIgnoreCase) ||
+            !int.TryParse(segments[2], NumberStyles.None, CultureInfo.InvariantCulture, out var appId) ||
+            appId <= 0 || string.IsNullOrWhiteSpace(segments[3]))
+        {
+            throw new HttpRequestException(
+                "Steam returned an HTML market page (HTTP 200), but its embedded listing data could not be read.",
+                null,
+                HttpStatusCode.OK);
+        }
+
+        var requestedName = Uri.UnescapeDataString(segments[3]);
+        var canonicalName = SteamMarketPageParser.ReadCanonicalName(queries, appId, requestedName);
+        if (canonicalName is not null &&
+            SteamMarketPageParser.ReadEmbeddedListing(queries, appId, canonicalName) is { } embeddedListing)
+        {
+            embeddedListing.MarketHashName = canonicalName;
+            return embeddedListing;
+        }
+
+        if (canonicalName is null)
+        {
+            canonicalName = await QueryCanonicalNameAsync(uri, appId, requestedName, userAgent, cancellationToken);
+            if (canonicalName is null)
+            {
+                throw new HttpRequestException("Steam could not confirm the item's market name.", null, HttpStatusCode.OK);
+            }
+        }
+
+        var listingUri = SteamMarketActions.CreateUri("QueryListingsForItem", [new
+        {
+            appid = appId,
+            strItemName = canonicalName,
+            start = 0,
+            filters = new JObject(),
+            accessoryFilters = new JObject(),
+            propertyFilters = new JObject()
+        }], uri);
+        var (_, _, listingData) = await FetchSteamResponseAsync(client, listingUri, userAgent, cancellationToken);
+        var listing = SteamMarketPageParser.ReadActionListing(listingData!)
+            ?? throw new HttpRequestException("Steam returned incomplete market listing data.", null, HttpStatusCode.OK);
+        listing.MarketHashName = canonicalName;
+        return listing;
+    }
+
+    private async Task<string?> QueryCanonicalNameAsync(
+        Uri source,
+        int appId,
+        string requestedName,
+        string userAgent,
+        CancellationToken cancellationToken)
+    {
+        var client = httpClientFactory.CreateClient(ManualCheckOptions.HttpClientName);
+        var descriptionUri = SteamMarketActions.CreateUri("QueryDescription", [appId, requestedName], source);
+        var (_, _, description) = await FetchSteamResponseAsync(client, descriptionUri, userAgent, cancellationToken);
+        return SteamMarketPageParser.ReadCanonicalName(description!, appId);
+    }
+
+    private async Task<(string Payload, string? ContentType, JObject? ActionData)> FetchSteamResponseAsync(
+        HttpClient client,
+        Uri uri,
+        string userAgent,
+        CancellationToken cancellationToken)
+    {
         await ThrowIfSteamRateLimitedAsync(cancellationToken);
 
-        var client = httpClientFactory.CreateClient(ManualCheckOptions.HttpClientName);
         var maxAttempts = Math.Clamp(options.Value.MaxAttempts, 1, 10);
+        var isMarketAction = uri.AbsolutePath == SteamMarketActions.Path;
 
         for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
@@ -103,55 +222,69 @@ public sealed class SteamManualCheckListingSource(
 
                 if (response.IsSuccessStatusCode)
                 {
-                    var payload = await response.Content.ReadAsStringAsync(timeout.Token);
+                    var payload = await SteamMarketActions.ReadPayloadAsync(response.Content, timeout.Token);
                     var contentType = response.Content.Headers.ContentType?.MediaType;
-                    if (IsHtmlResponse(contentType, payload))
+                    if (IsHtmlResponse(contentType, payload) && IsSteamRateLimitPage(payload))
                     {
-                        if (IsSteamRateLimitPage(payload))
-                        {
-                            var retryAtUtc = await ActivateSteamRateLimitAsync(
-                                response.Headers.RetryAfter,
-                                cancellationToken);
-
-                            throw new HttpRequestException(
-                                "Steam rate-limited the automated market request. Browser access may still work " +
-                                $"because it uses a separate Steam session. Requests are paused until {retryAtUtc:O}.",
-                                null,
-                                HttpStatusCode.TooManyRequests);
-                        }
-
-                        if (SteamMarketPageParser.TryParseListing(payload, out var pageListing))
-                        {
-                            return pageListing;
-                        }
+                        var retryAtUtc = await ActivateSteamRateLimitAsync(
+                            response.Headers.RetryAfter,
+                            cancellationToken);
 
                         throw new HttpRequestException(
-                            "Steam returned an HTML market page (HTTP 200), but its embedded listing data could not be read. " +
-                            "Steam may have changed the market page format or returned an interstitial page.",
+                            "Steam rate-limited the automated market request. Browser access may still work " +
+                            $"because it uses a separate Steam session. Requests are paused until {retryAtUtc:O}.",
+                            null,
+                            HttpStatusCode.TooManyRequests);
+                    }
+
+                    if (!isMarketAction)
+                    {
+                        return (payload, contentType, null);
+                    }
+
+                    JObject data;
+                    try
+                    {
+                        data = SteamMarketActions.ReadData(payload);
+                    }
+                    catch (JsonException)
+                    {
+                        throw new HttpRequestException(
+                            "Steam returned malformed market action data.",
                             null,
                             response.StatusCode);
                     }
 
-                    Listing listing;
-                    try
+                    var hasResult = data.TryGetValue("eResult", out var resultToken);
+                    int.TryParse(resultToken?.ToString(), out var result);
+                    if (result == SteamMarketActions.RateLimitExceeded)
                     {
-                        listing = JsonConvert.DeserializeObject<Listing>(payload)
-                            ?? throw new JsonSerializationException("Steam returned an empty JSON object.");
+                        var retryAtUtc = await ActivateSteamRateLimitAsync(
+                            response.Headers.RetryAfter,
+                            cancellationToken);
+                        throw new HttpRequestException(
+                            $"Steam rate-limited the market action. Requests are paused until {retryAtUtc:O}.",
+                            null,
+                            HttpStatusCode.TooManyRequests);
                     }
-                    catch (JsonException exception)
+
+                    if (result == SteamMarketActions.Busy && attempt < maxAttempts)
+                    {
+                        await Task.Delay(GetRetryDelay(response.Headers.RetryAfter, attempt), cancellationToken);
+                        continue;
+                    }
+
+                    if (hasResult && result != SteamMarketActions.Success)
                     {
                         throw new HttpRequestException(
-                            $"Steam returned malformed listing JSON (HTTP 200, content type {contentType ?? "unknown"}).",
-                            exception,
+                            result == SteamMarketActions.Busy
+                                ? "Steam's market is busy and did not return data after all retry attempts."
+                                : $"Steam's market action returned an unsuccessful result ({result}).",
+                            null,
                             response.StatusCode);
                     }
 
-                    if (!listing.Success)
-                    {
-                        throw new InvalidOperationException("Steam reported an unsuccessful listing response.");
-                    }
-
-                    return listing;
+                    return (payload, contentType, data);
                 }
 
                 if (response.StatusCode == HttpStatusCode.TooManyRequests)
@@ -197,11 +330,36 @@ public sealed class SteamManualCheckListingSource(
 
     private static HttpRequestMessage CreateRequest(Uri uri, string userAgent)
     {
-        var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        var request = SteamMarketActions.CreateRequest(uri);
         request.Headers.UserAgent.ParseAdd(userAgent);
-        request.Headers.Accept.ParseAdd("text/html, application/xhtml+xml, application/json;q=0.9, */*;q=0.8");
+        if (uri.AbsolutePath != SteamMarketActions.Path)
+        {
+            request.Headers.Accept.ParseAdd("text/html, application/xhtml+xml, application/json;q=0.9, */*;q=0.8");
+        }
+
         request.Headers.AcceptLanguage.ParseAdd("en-US, en;q=0.9");
         return request;
+    }
+
+    private static Listing ParseListingJson(string payload, string? contentType)
+    {
+        Listing listing;
+        try
+        {
+            listing = JsonConvert.DeserializeObject<Listing>(payload)
+                ?? throw new JsonSerializationException("Steam returned an empty JSON object.");
+        }
+        catch (JsonException)
+        {
+            throw new HttpRequestException(
+                $"Steam returned malformed listing JSON (HTTP 200, content type {contentType ?? "unknown"}).",
+                null,
+                HttpStatusCode.OK);
+        }
+
+        return listing.Success
+            ? listing
+            : throw new InvalidOperationException("Steam reported an unsuccessful listing response.");
     }
 
     public string SelectUserAgent(long runId)

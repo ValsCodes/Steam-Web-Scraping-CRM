@@ -1,5 +1,6 @@
 using SteamApp.Contracts.ManualCheck;
 using SteamApp.Application.JsonObjects;
+using SteamApp.Application.Utilities;
 using SteamApp.Domain.Enums;
 using ManualCheckPriceRangeModeEnum = SteamApp.Contracts.Enums.ManualCheckPriceRangeModeEnum;
 
@@ -32,6 +33,51 @@ public static class ManualCheckMatcher
         var listingPath = uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
         listingUri = new Uri(listingPath + ListingQuery, UriKind.Absolute);
         return true;
+    }
+
+    public static string GetCanonicalListingUrl(string originalUrl, Listing listing)
+    {
+        if (!TryBuildListingUri(originalUrl, out _) ||
+            !Uri.TryCreate(originalUrl, UriKind.Absolute, out var uri))
+        {
+            return originalUrl;
+        }
+
+        var segments = uri.AbsolutePath.Split('/');
+        if (segments.Length < 5 || segments[1] != "market" || segments[2] != "listings" ||
+            !int.TryParse(segments[3], out var appId) || appId <= 0 ||
+            string.IsNullOrEmpty(segments[4]))
+        {
+            return originalUrl;
+        }
+
+        var name = listing.MarketHashName;
+        if (string.IsNullOrWhiteSpace(name) && listing.Assets.TryGetValue(segments[3], out var contexts))
+        {
+            var names = contexts.Values
+                .SelectMany(assets => assets.Values)
+                .Select(asset => asset.MarketHashName)
+                .Where(assetName => !string.IsNullOrWhiteSpace(assetName))
+                .Distinct(StringComparer.Ordinal)
+                .Take(2)
+                .ToArray();
+            name = names.Length == 1 ? names[0] : null;
+        }
+
+        if (string.IsNullOrWhiteSpace(name) || name is "." or "..")
+        {
+            return originalUrl;
+        }
+
+        return ReplaceListingName(uri, name);
+    }
+
+    public static string ReplaceListingName(Uri listingUri, string marketHashName)
+    {
+        var segments = listingUri.AbsolutePath.Split('/');
+        segments[4] = UrlUtilities.UrlEncode(marketHashName);
+        return listingUri.GetLeftPart(UriPartial.Authority) + string.Join('/', segments) +
+            listingUri.Query + listingUri.Fragment;
     }
 
     public static ManualCheckProductResultDto? MatchProduct(

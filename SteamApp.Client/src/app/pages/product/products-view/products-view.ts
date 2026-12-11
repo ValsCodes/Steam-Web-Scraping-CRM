@@ -404,14 +404,12 @@ export class ProductsView implements OnInit, OnDestroy {
   
       const url = getListingUrl(
         internalGameId,
-        encodeURIComponent(name),
+        name,
       );
       if (url === '') {
         return null;
       }
 
-      console.log(url)
-  
       return url;
     }
 

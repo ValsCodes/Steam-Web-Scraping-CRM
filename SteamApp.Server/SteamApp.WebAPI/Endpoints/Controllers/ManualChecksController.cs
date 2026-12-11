@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.RateLimiting;
 using SteamApp.Contracts.ManualCheck;
 using SteamApp.Application.Abstractions.Services;
 using SteamApp.Application.Common.Exceptions;
+using SteamApp.Application.Common.Results;
+using SteamApp.Infrastructure.ExternalServices.ManualChecks;
 using SteamApp.WebAPI.Security;
 
 namespace SteamApp.WebAPI.Endpoints.Controllers;
@@ -19,6 +21,24 @@ public sealed class ManualChecksController(
     ILogger<ManualChecksController> logger,
     IAutomationAccessService? automationAccessService = null) : ControllerBase
 {
+    [HttpGet("listing-url")]
+    [EnableRateLimiting(SecurityPolicies.ExpensiveApiRateLimit)]
+    public async Task<IActionResult> ResolveListingUrl(
+        [FromQuery] string url,
+        [FromServices] SteamManualCheckListingSource listingSource,
+        CancellationToken cancellationToken)
+    {
+        var result = await listingSource.ResolveListingUrlAsync(url, cancellationToken);
+        return result.Match<IActionResult>(
+            resolvedUrl => Content(resolvedUrl, "text/plain"),
+            error => Problem(title: error.Description, statusCode: error.Type switch
+            {
+                ErrorType.Validation => StatusCodes.Status400BadRequest,
+                ErrorType.NotFound => StatusCodes.Status404NotFound,
+                _ => StatusCodes.Status503ServiceUnavailable
+            }));
+    }
+
     [HttpGet("condition-operators")]
     public async Task<IActionResult> GetConditionOperators(CancellationToken cancellationToken = default)
     {
