@@ -40,7 +40,7 @@ describe('Login flow integration tests', () => {
     fixture.detectChanges();
   });
 
-  it('submits login credentials and navigates to the games page', () => {
+  it('submits login credentials and navigates to the home page', () => {
     component.loginForm.patchValue({
       emailOrUserName: ' val@example.test ',
       password: 'Password1',
@@ -49,7 +49,7 @@ describe('Login flow integration tests', () => {
     component.onSubmit();
 
     expect(authService.login).toHaveBeenCalledWith('val@example.test', 'Password1');
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/games', { replaceUrl: true });
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/home', { replaceUrl: true });
     expect(component.isSubmitting).toBe(false);
     expect(component.error).toBeNull();
   });
@@ -101,7 +101,7 @@ describe('Login flow integration tests', () => {
       null,
       null,
     );
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/games', { replaceUrl: true });
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/home', { replaceUrl: true });
   });
 
   it('keeps the user on the form and displays API validation messages', () => {

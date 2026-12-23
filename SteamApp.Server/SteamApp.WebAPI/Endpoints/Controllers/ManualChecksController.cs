@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using SteamApp.Contracts.ManualCheck;
+using SteamApp.Contracts.Pagination;
 using SteamApp.Application.Abstractions.Services;
 using SteamApp.Application.Common.Exceptions;
 using SteamApp.Application.Common.Results;
@@ -220,6 +221,22 @@ public sealed class ManualChecksController(
                 title: "Manual check request failed",
                 detail: exception.Message);
         }
+    }
+
+    [HttpGet("runs/history")]
+    public async Task<IActionResult> GetRunHistory(
+        [FromQuery] ManualCheckHistoryPageQuery request,
+        CancellationToken cancellationToken = default)
+    {
+        var userId = User.GetUserId();
+        if (userId is null) return Unauthorized();
+        if (request.FromUtc >= request.ToUtcExclusive)
+        {
+            return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Invalid history date range",
+                detail: "The start date must be before the exclusive end date.");
+        }
+
+        return Ok(await dataService.GetRunHistoryAsync(userId, request, cancellationToken));
     }
 
     [HttpGet("runs/{id:long}")]

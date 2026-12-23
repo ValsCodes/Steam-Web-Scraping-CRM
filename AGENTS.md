@@ -44,6 +44,15 @@ For every change, identify whether it changes authentication/authorization or ow
 - Codebase-memory is temporarily disabled. Do not call its tools, start its server, or create/update its index unless the user re-enables it.
 - Use source-based discovery only; do not invoke retired graph tools or recreate their artifacts.
 
+## Coding Standards
+
+- Treat [SteamApp.Server/.editorconfig](SteamApp.Server/.editorconfig) as the authoritative source for C# code conventions.
+- Follow all formatting, naming, and code-style rules defined in `.editorconfig`.
+- Do not introduce formatting conventions that conflict with `.editorconfig`.
+- Always use braces `{ }` for control-flow statements.
+- Follow existing project architecture and patterns.
+- Apply these rules to all newly created and modified C# files.
+
 ## Validation and completion
 
 - Choose checks by changed behavior and risk. Small documentation, instruction, label, badge, or style-only changes may use inspection/static checks without application tests or full builds.

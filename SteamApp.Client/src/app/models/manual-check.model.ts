@@ -126,6 +126,21 @@ export interface ManualCheckRunAccepted {
   run: ManualCheckRunSummary;
 }
 
+export interface ManualCheckHistoryQuery {
+  gameId?: number;
+  pageNumber: number;
+  fromUtc?: string;
+  toUtcExclusive?: string;
+}
+
+export interface ManualCheckHistoryPage {
+  items: ManualCheckRunSummary[];
+  pageNumber: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+}
+
 export interface ManualCheckProductInput {
   productId: number;
   productName: string;

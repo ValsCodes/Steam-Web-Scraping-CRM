@@ -41,4 +41,14 @@ describe('HomePage', () => {
       '/automatic-queue',
     ]);
   });
+
+  it('omits links to admin catalog pages and the disconnected price-alert pages', () => {
+    const element: HTMLElement = fixture.nativeElement;
+    const hrefs = Array.from(element.querySelectorAll<HTMLAnchorElement>('a'), link => link.getAttribute('href'));
+
+    for (const path of ['/games', '/game-urls', '/products', '/tags', '/wishlist']) {
+      expect(hrefs).not.toContain(path);
+    }
+    expect(hrefs).toContain('/watch-list');
+  });
 });

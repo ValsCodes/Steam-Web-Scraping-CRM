@@ -587,7 +587,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   automatedCheckHistoryButtonClicked(): void {
     this.dialog.open<ManualCheckHistoryDialogComponent, object, number>(
       ManualCheckHistoryDialogComponent,
-      { data: {}, width: 'min(76rem, 96vw)', maxWidth: '96vw' },
+      { data: {}, width: 'min(76rem, 96vw)', maxWidth: '96vw', maxHeight: '92vh' },
     ).afterClosed().pipe(takeUntil(this.destroy$)).subscribe((runId) => {
       if (runId !== undefined) {
         this.pollAutomatedRun(runId, true);

@@ -1,10 +1,13 @@
 using Wire = SteamApp.Contracts.Enums;
+using System.Diagnostics;
+using SteamApp.Infrastructure.Observability;
 using SteamApp.Infrastructure.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SteamApp.Contracts.AutomaticQueue;
 using SteamApp.Contracts.ManualCheck;
+using SteamApp.Contracts.Pagination;
 using SteamApp.Domain.Entities;
 using SteamApp.Domain.Enums;
 using SteamApp.Tests.TestSupport;
@@ -1216,6 +1219,158 @@ public sealed class ManualCheckDataServiceTests
             Assert.That(runs.Single(x => x.Id == 5).Status, Is.EqualTo(Wire.ManualCheckRunStatusEnum.Paused));
             Assert.That(runs.Single(x => x.Id == 1).PauseReason, Is.EqualTo(Wire.AutomationPauseReasonEnum.SystemRecovery));
         });
+    }
+
+    [Test]
+    public async Task GetRunHistoryAsync_FiltersByOwnerGameAndDatesBeforePaging()
+    {
+        using var database = TestDb.CreateSeededDatabase();
+        var date = new DateTime(2026, 8, 15, 0, 0, 0, DateTimeKind.Utc);
+        var rows = Enumerable.Range(1, 41).Select(id =>
+        {
+            var row = Run(id, ManualCheckRunStatusEnum.Succeeded);
+            row.UserId = TestDb.TestUserId;
+            row.Date = date;
+            return row;
+        }).ToList();
+        rows[0].Date = date.AddHours(23);
+        rows[1].Date = date.AddTicks(-1);
+        rows[2].Date = date.AddDays(1);
+        rows[3].UserId = "other-user";
+        rows[4].GameId = 2;
+        database.Context.ManualCheckRuns.AddRange(rows);
+        await database.Context.SaveChangesAsync();
+        var service = new ManualCheckDataService(database.Factory);
+        var request = new ManualCheckHistoryPageQuery
+        {
+            GameId = 1,
+            FromUtc = date,
+            ToUtcExclusive = date.AddDays(1)
+        };
+
+        var first = await service.GetRunHistoryAsync(TestDb.TestUserId, request, CancellationToken.None);
+        var second = await service.GetRunHistoryAsync(TestDb.TestUserId, request with { PageNumber = 2 }, CancellationToken.None);
+        var last = await service.GetRunHistoryAsync(TestDb.TestUserId, request with { PageNumber = 999 }, CancellationToken.None);
+        var empty = await service.GetRunHistoryAsync(TestDb.TestUserId, request with { GameId = 999 }, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.PageSize, Is.EqualTo(20));
+            Assert.That(first.TotalCount, Is.EqualTo(37));
+            Assert.That(first.TotalPages, Is.EqualTo(2));
+            Assert.That(first.Items.Select(x => x.Id), Is.EqualTo(new long[] { 1 }.Concat(Enumerable.Range(23, 19).Reverse().Select(x => (long)x))));
+            Assert.That(second.Items.Select(x => x.Id), Is.EqualTo(Enumerable.Range(6, 17).Reverse().Select(x => (long)x)));
+            Assert.That(last.PageNumber, Is.EqualTo(2));
+            Assert.That(last.Items.Select(x => x.Id), Is.EqualTo(second.Items.Select(x => x.Id)));
+            Assert.That(empty.Items, Is.Empty);
+            Assert.That(empty.TotalCount, Is.Zero);
+            Assert.That(empty.PageNumber, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task GetRunHistoryAsync_EmitsCorrelatedTimingSpansWithSafeMetadata()
+    {
+        using var database = TestDb.CreateSeededDatabase();
+        var row = Run(1, ManualCheckRunStatusEnum.Succeeded);
+        row.UserId = TestDb.TestUserId;
+        database.Context.ManualCheckRuns.Add(row);
+        await database.Context.SaveChangesAsync();
+        var service = new ManualCheckDataService(database.Factory);
+        var activities = new List<Activity>();
+        using var listener = ListenToHistoryActivities(activities);
+
+        using var requestActivity = new Activity("test.http").Start();
+        var page = await service.GetRunHistoryAsync(TestDb.TestUserId, new ManualCheckHistoryPageQuery
+        {
+            PageNumber = 2,
+            GameId = 1,
+            FromUtc = new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero)
+        }, CancellationToken.None);
+
+        var history = activities.Single(x => x.OperationName == "manual-check.history");
+        var children = activities.Where(x => x.ParentSpanId == history.SpanId).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(history.ParentSpanId, Is.EqualTo(requestActivity.SpanId));
+            Assert.That(children.Select(x => x.OperationName), Is.EquivalentTo(new[]
+            {
+                "manual-check.history.count",
+                "manual-check.history.fetch-page",
+                "manual-check.history.map-summaries"
+            }));
+            Assert.That(children.All(x => x.TraceId == history.TraceId), Is.True);
+            Assert.That(history.GetTagItem("steamapp.outcome"), Is.EqualTo(SteamAppTelemetry.SuccessOutcome));
+            Assert.That(history.GetTagItem("steamapp.history.requested_page"), Is.EqualTo(2));
+            Assert.That(history.GetTagItem("steamapp.history.page_number"), Is.EqualTo(page.PageNumber));
+            Assert.That(history.GetTagItem("steamapp.history.page_size"), Is.EqualTo(20));
+            Assert.That(history.GetTagItem("steamapp.history.total_count"), Is.EqualTo(1));
+            Assert.That(history.GetTagItem("steamapp.history.rows_returned"), Is.EqualTo(1));
+            Assert.That(history.GetTagItem("steamapp.history.game_filter"), Is.EqualTo(true));
+            Assert.That(history.GetTagItem("steamapp.history.from_filter"), Is.EqualTo(true));
+            Assert.That(history.GetTagItem("steamapp.history.to_filter"), Is.EqualTo(false));
+            Assert.That(history.GetTagItem("steamapp.history.provider"), Is.EqualTo("Microsoft.EntityFrameworkCore.InMemory"));
+            Assert.That(activities.SelectMany(x => x.TagObjects).Select(x => x.Value), Does.Not.Contain(TestDb.TestUserId));
+        });
+    }
+
+    [Test]
+    public async Task GetRunHistoryAsync_MappingFailure_MarksHistorySpanWithInterruptedStage()
+    {
+        using var database = TestDb.CreateSeededDatabase();
+        var row = Run(1, ManualCheckRunStatusEnum.Succeeded);
+        row.UserId = TestDb.TestUserId;
+        row.SetupJson = "invalid setup payload";
+        database.Context.ManualCheckRuns.Add(row);
+        await database.Context.SaveChangesAsync();
+        var service = new ManualCheckDataService(database.Factory);
+        var activities = new List<Activity>();
+        using var listener = ListenToHistoryActivities(activities);
+
+        await Assert.ThrowsAsync<JsonReaderException>(() => service.GetRunHistoryAsync(
+            TestDb.TestUserId, new ManualCheckHistoryPageQuery(), CancellationToken.None));
+
+        var history = activities.Single(x => x.OperationName == "manual-check.history");
+        Assert.Multiple(() =>
+        {
+            Assert.That(history.Status, Is.EqualTo(ActivityStatusCode.Error));
+            Assert.That(history.GetTagItem("steamapp.outcome"), Is.EqualTo(SteamAppTelemetry.ErrorOutcome));
+            Assert.That(history.GetTagItem("steamapp.history.interrupted_stage"), Is.EqualTo("map-summaries"));
+            Assert.That(activities.SelectMany(x => x.TagObjects).Select(x => x.Value), Does.Not.Contain(row.SetupJson));
+        });
+    }
+
+    [Test]
+    public async Task GetRunHistoryAsync_CancelledRequest_PreservesCancellationAndMarksHistorySpan()
+    {
+        using var database = TestDb.CreateSeededDatabase();
+        var service = new ManualCheckDataService(database.Factory);
+        var activities = new List<Activity>();
+        using var listener = ListenToHistoryActivities(activities);
+
+        await Assert.CatchAsync<OperationCanceledException>(() => service.GetRunHistoryAsync(
+            TestDb.TestUserId, new ManualCheckHistoryPageQuery(), new CancellationToken(canceled: true)));
+
+        var history = activities.Single(x => x.OperationName == "manual-check.history");
+        Assert.Multiple(() =>
+        {
+            Assert.That(history.GetTagItem("steamapp.outcome"), Is.EqualTo(SteamAppTelemetry.CancelledOutcome));
+            Assert.That(history.GetTagItem("steamapp.history.interrupted_stage"), Is.EqualTo("count"));
+            Assert.That(history.Status, Is.Not.EqualTo(ActivityStatusCode.Error));
+        });
+    }
+
+    private static ActivityListener ListenToHistoryActivities(List<Activity> activities)
+    {
+        var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == SteamAppTelemetry.ActivitySourceName,
+            Sample = static (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            SampleUsingParentId = static (ref ActivityCreationOptions<string> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activities.Add
+        };
+        ActivitySource.AddActivityListener(listener);
+        return listener;
     }
 
     private static ManualCheckPresetWriteDto PresetInput(string name)

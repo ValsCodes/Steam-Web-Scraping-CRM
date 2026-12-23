@@ -150,7 +150,7 @@ export class LoginComponent implements OnInit {
 
   finishSignIn(): void {
     this.mfaChallenge.set(null);
-    void this.router.navigateByUrl(this.returnToProfile() ? '/profile' : '/games', { replaceUrl: true });
+    void this.router.navigateByUrl(this.returnToProfile() ? '/profile' : '/home', { replaceUrl: true });
   }
 
   returnToProfile(): boolean {

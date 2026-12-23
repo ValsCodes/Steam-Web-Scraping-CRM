@@ -44,58 +44,9 @@ export class HomePage {
       cta: 'Open Queue',
       accent: 'ops',
     },
-    {
-      title: 'Catalog and Stock',
-      route: '/products',
-      category: 'Market Context',
-      description:
-        'Keep games, market sources, products, tags, item groups, and stock history connected to the rules that use them.',
-      cta: 'Open Products',
-      accent: 'catalog',
-    },
   ];
 
   readonly workspaces: readonly HomeSectionCard[] = [
-    {
-      title: 'Games',
-      route: '/games',
-      category: 'Catalog',
-      description: 'Create the game contexts that anchor market sources, products, tags, and checks.',
-      cta: 'Open Games',
-      accent: 'catalog',
-    },
-    {
-      title: 'Game URLs',
-      route: '/game-urls',
-      category: 'Configuration',
-      description: 'Maintain the Steam listing sources used by catalog records and market checks.',
-      cta: 'Open Game URLs',
-      accent: 'catalog',
-    },
-    {
-      title: 'Products',
-      route: '/products',
-      category: 'Catalog',
-      description: 'Maintain tracked items, ratings, tags, active state, and current-stock history.',
-      cta: 'Open Products',
-      accent: 'catalog',
-    },
-    {
-      title: 'Tags and Item Groups',
-      route: '/tags',
-      category: 'Relations',
-      description: 'Build reusable taxonomy and item collections for catalog filtering and matching criteria.',
-      cta: 'Open Tags',
-      accent: 'catalog',
-    },
-    {
-      title: 'Wish List',
-      route: '/wishlist',
-      category: 'Monitoring',
-      description: 'Manage target thresholds for automated checking and operator-driven validation.',
-      cta: 'Open Wish List',
-      accent: 'ops',
-    },
     {
       title: 'Watch List',
       route: '/watch-list',
@@ -124,7 +75,7 @@ export class HomePage {
 
   readonly workflows: readonly Workflow[] = [
     {
-      title: 'Build Market Context',
+      title: 'Build Market Context (Admin)',
       summary: 'Create the catalog foundation that gives every rule and result a stable context.',
       steps: [
         'Create a game entry as the main context.',

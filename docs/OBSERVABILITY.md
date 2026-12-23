@@ -51,6 +51,20 @@ the supported default.
 4. Inspect `process_runtime_dotnet` and `dotnet` metrics to explore GC,
    allocation, thread-pool, and runtime behavior exposed by the installed SDK.
 
+### Automated check history performance
+
+1. Open Automated Check History and try changing the page or date filter.
+2. In Tempo, search for service `steamapp-api` and span name `manual-check.history`.
+3. Compare the durations of its child spans:
+   - `manual-check.history.count` counts matching runs.
+   - `manual-check.history.fetch-page` retrieves the page and materializes its rows.
+   - `manual-check.history.map-summaries` deserializes setup and maps the response.
+4. Expand the SQL client spans under the count and fetch stages to distinguish
+   database command time from EF query processing and materialization.
+5. Inspect the history span's provider, requested and effective page numbers,
+   page size, matching count, returned row count, filter-presence flags, outcome,
+   and interrupted stage when a request fails or is cancelled.
+
 ### Background work and messaging
 
 1. Trigger a manual check or an automatic queue run.

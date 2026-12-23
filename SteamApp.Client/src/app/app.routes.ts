@@ -91,7 +91,7 @@ const faqPageStructuredData = {
       name: 'What market context can I manage?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'You can organize games, Steam market URLs, products, tags, item groups, stock history, wish-list conditions, and watch-list targets.',
+        text: 'Administrators manage the shared catalog of games, Steam market URLs, products, tags, item groups, and stock history. Signed-in users can manage their watch-list targets.',
       },
     },
     {
@@ -354,7 +354,7 @@ export const routes: Routes = [
         path: 'games',
         loadComponent: () => import('./pages/game/games-view/games-view').then((m) => m.GamesView),
         title: 'Games',
-        data: { seo: { title: 'Games', canonicalPath: '/games' } },
+        data: { roles: ['Admin'], seo: { title: 'Games', canonicalPath: '/games' } },
       },
       {
         path: 'games/create',
@@ -373,7 +373,7 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./pages/game-url/game-urls-view/game-urls-view').then((m) => m.GameUrlsView),
         title: 'Game URLs',
-        data: { seo: { title: 'Game URLs', canonicalPath: '/game-urls' } },
+        data: { roles: ['Admin'], seo: { title: 'Game URLs', canonicalPath: '/game-urls' } },
       },
       {
         path: 'game-urls/create',
@@ -394,7 +394,7 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./pages/product/products-view/products-view').then((m) => m.ProductsView),
         title: 'Products',
-        data: { seo: { title: 'Products', canonicalPath: '/products' } },
+        data: { roles: ['Admin'], seo: { title: 'Products', canonicalPath: '/products' } },
       },
       {
         path: 'products/create',
@@ -409,27 +409,6 @@ export const routes: Routes = [
           import('./pages/product/product-form/product-form').then((m) => m.ProductForm),
         title: 'Edit Product',
         data: { roles: ['Admin'], seo: { title: 'Edit Product', canonicalPath: '/products/edit' } },
-      },
-      {
-        path: 'wishlist',
-        loadComponent: () =>
-          import('./pages/wish-list/wish-lists-view/wish-lists-view').then((m) => m.WishListsView),
-        title: 'Wish List',
-        data: { seo: { title: 'Wish List', canonicalPath: '/wishlist' } },
-      },
-      {
-        path: 'wishlist/create',
-        loadComponent: () =>
-          import('./pages/wish-list/wish-list-form/wish-list-form').then((m) => m.WishListForm),
-        title: 'Create Wish List Item',
-        data: { seo: { title: 'Create Wish List Item', canonicalPath: '/wishlist/create' } },
-      },
-      {
-        path: 'wishlist/edit/:id',
-        loadComponent: () =>
-          import('./pages/wish-list/wish-list-form/wish-list-form').then((m) => m.WishListForm),
-        title: 'Edit Wish List Item',
-        data: { seo: { title: 'Edit Wish List Item', canonicalPath: '/wishlist/edit' } },
       },
       {
         path: 'watch-list',
@@ -456,7 +435,7 @@ export const routes: Routes = [
         path: 'tags',
         loadComponent: () => import('./pages/tag/tags-view/tags-view').then((m) => m.TagsView),
         title: 'Tags',
-        data: { seo: { title: 'Tags', canonicalPath: '/tags' } },
+        data: { roles: ['Admin'], seo: { title: 'Tags', canonicalPath: '/tags' } },
       },
       {
         path: 'tags/create',

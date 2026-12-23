@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using SteamApp.Contracts.ManualCheck;
+using SteamApp.Contracts.Pagination;
 using SteamApp.Domain.Enums;
 using SteamApp.Application.Abstractions.Services;
 using SteamApp.WebAPI.Endpoints.Controllers;
@@ -19,6 +20,44 @@ namespace SteamApp.Tests.Controllers;
 [TestFixture]
 public sealed class ManualChecksControllerTests
 {
+    [Test]
+    public async Task GetRunHistory_UsesAuthenticatedUserAndReturnsRequestedPage()
+    {
+        var data = new Mock<IManualCheckDataService>();
+        var request = new ManualCheckHistoryPageQuery { GameId = 440, PageNumber = 2 };
+        var page = new PagedResponse<ManualCheckRunSummaryDto>
+        {
+            Items = [Summary(55)], PageNumber = 2, PageSize = 20, TotalCount = 21, TotalPages = 2
+        };
+        data.Setup(x => x.GetRunHistoryAsync("test-user", request, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(page);
+        var controller = Controller(data, new Mock<IManualCheckQueue>());
+
+        var result = await controller.GetRunHistory(request);
+
+        Assert.That((result as OkObjectResult)?.Value, Is.SameAs(page));
+        data.Verify(x => x.GetRunHistoryAsync("test-user", request, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task GetRunHistory_InvalidRangeOrMissingUser_DoesNotQueryHistory()
+    {
+        var data = new Mock<IManualCheckDataService>();
+        var controller = Controller(data, new Mock<IManualCheckQueue>());
+        var date = new DateTimeOffset(2026, 8, 15, 0, 0, 0, TimeSpan.Zero);
+
+        var invalid = await controller.GetRunHistory(new ManualCheckHistoryPageQuery { FromUtc = date, ToUtcExclusive = date });
+        controller.HttpContext.User = new ClaimsPrincipal();
+        var unauthorized = await controller.GetRunHistory(new ManualCheckHistoryPageQuery());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((invalid as ObjectResult)?.StatusCode, Is.EqualTo(400));
+            Assert.That(unauthorized, Is.TypeOf<UnauthorizedResult>());
+        });
+        data.Verify(x => x.GetRunHistoryAsync(It.IsAny<string>(), It.IsAny<ManualCheckHistoryPageQuery>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     [Test]
     public async Task GetConditionOperators_ReturnsSeededLookupValues()
     {

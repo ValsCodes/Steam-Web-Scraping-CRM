@@ -18,7 +18,7 @@ const corsHeaders = {
   'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
 };
 
-export async function mockSteamApi(page: Page): Promise<MockApiState> {
+export async function mockSteamApi(page: Page, roles: string[] = ['User']): Promise<MockApiState> {
   const state: MockApiState = {
     authHeaders: [],
     games: [
@@ -63,6 +63,7 @@ export async function mockSteamApi(page: Page): Promise<MockApiState> {
           sub: 'e2e-user',
           name: 'E2E User',
           email: 'e2e@example.test',
+          roles,
           exp: Math.floor(Date.now() / 1000) + 3600,
         }),
       });
@@ -150,7 +151,7 @@ export async function signIn(page: Page): Promise<void> {
   await page.getByLabel('Email or username').fill('e2e@example.test');
   await page.getByLabel('Password').fill('Password1');
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Games' })).toBeVisible();
+  await expect(page).toHaveURL(/\/home$/);
 }
 
 async function fulfillJson(route: Route, json: unknown, status = 200): Promise<void> {

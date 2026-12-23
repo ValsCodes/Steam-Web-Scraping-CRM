@@ -62,5 +62,8 @@ describe('SiteFooter', () => {
 
     expect(feedbackLink?.getAttribute('href')).toBe('/feedback');
     expect(sendFeedbackLink?.getAttribute('href')).toBe('/feedback/send');
+    expect(links.map(link => link.getAttribute('href'))).not.toContain('/games');
+    expect(links.map(link => link.getAttribute('href'))).not.toContain('/products');
+    expect(links.map(link => link.getAttribute('href'))).not.toContain('/wishlist');
   });
 });

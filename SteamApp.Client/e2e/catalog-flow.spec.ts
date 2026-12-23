@@ -3,9 +3,11 @@ import { expect, test } from '@playwright/test';
 import { mockSteamApi, signIn } from './support/mock-api';
 
 test('creates a game through the catalog form and returns to the games grid', async ({ page }) => {
-  await mockSteamApi(page);
+  await mockSteamApi(page, ['User', 'Admin']);
   await signIn(page);
 
+  await page.getByRole('button', { name: 'Admin' }).hover();
+  await page.getByRole('menuitem', { name: 'Games' }).click();
   await page.getByRole('button', { name: 'Create' }).click();
   await expect(page.getByRole('heading', { name: 'Create Game' })).toBeVisible();
 

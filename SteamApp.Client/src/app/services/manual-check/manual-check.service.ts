@@ -5,6 +5,8 @@ import { catchError } from 'rxjs/operators';
 
 import {
   ManualCheckConditionOperator,
+  ManualCheckHistoryPage,
+  ManualCheckHistoryQuery,
   ManualCheckPreset,
   ManualCheckPresetWrite,
   ManualCheckRunAccepted,
@@ -90,6 +92,22 @@ export class ManualCheckService {
     }
     return this.http
       .get<ManualCheckRunSummary[]>(`${this.baseUrl}/runs`, { params })
+      .pipe(catchError(handleError));
+  }
+
+  getRunHistory(query: ManualCheckHistoryQuery): Observable<ManualCheckHistoryPage> {
+    let params = new HttpParams().set('pageNumber', query.pageNumber);
+    if (query.gameId !== undefined) {
+      params = params.set('gameId', query.gameId);
+    }
+    if (query.fromUtc) {
+      params = params.set('fromUtc', query.fromUtc);
+    }
+    if (query.toUtcExclusive) {
+      params = params.set('toUtcExclusive', query.toUtcExclusive);
+    }
+    return this.http
+      .get<ManualCheckHistoryPage>(`${this.baseUrl}/runs/history`, { params })
       .pipe(catchError(handleError));
   }
 

@@ -49,19 +49,17 @@ describe('SiteHeaderComponent', () => {
 
     expect(links.map((link) => link.textContent?.trim())).toEqual([
       'Home',
-      'Pricing',
       'About',
       'FAQ',
     ]);
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/home',
-      '/pricing',
       '/about',
       '/faq',
     ]);
   });
 
-  it('renders authenticated feedback navigation when signed in', () => {
+  it('renders regular workspace navigation without admin pages or price alerts', () => {
     loggedInSubject.next(true);
     currentUserSubject.next({
       id: 'user-1',
@@ -79,16 +77,17 @@ describe('SiteHeaderComponent', () => {
     fixture.detectChanges();
 
     const element = fixture.nativeElement as HTMLElement;
-    const links = Array.from(element.querySelectorAll<HTMLAnchorElement>('.site-header__nav > a'));
-    const feedbackLink = links.find((link) => link.textContent?.trim() === 'Feedback');
+    const links = Array.from(element.querySelectorAll<HTMLAnchorElement>('.site-header__nav a'));
     const sendFeedbackLink = links.find((link) => link.textContent?.trim() === 'Send Feedback');
 
-    expect(feedbackLink?.getAttribute('href')).toBe('/feedback');
     expect(sendFeedbackLink?.getAttribute('href')).toBe('/feedback/send');
-    expect(links.some((link) => link.textContent?.trim() === 'Users')).toBeFalse();
+    expect(links.map(link => link.getAttribute('href'))).toEqual([
+      '/home', '/about', '/faq', '/manual-checks', '/automatic-queue', '/watch-list', '/feedback/send',
+    ]);
+    expect(element.querySelector('steam-dropdown')).toBeNull();
   });
 
-  it('renders the admin users link only for admins', () => {
+  it('renders catalog pages only inside the admin dropdown and hides price alerts', () => {
     loggedInSubject.next(true);
     currentUserSubject.next({
       id: 'admin-1',
@@ -106,9 +105,15 @@ describe('SiteHeaderComponent', () => {
     fixture.detectChanges();
 
     const element = fixture.nativeElement as HTMLElement;
-    const links = Array.from(element.querySelectorAll<HTMLAnchorElement>('.site-header__nav > a'));
-    const usersLink = links.find((link) => link.textContent?.trim() === 'Users');
+    const adminLinks = Array.from(element.querySelectorAll<HTMLAnchorElement>('steam-dropdown a'));
+    const primaryLinks = Array.from(element.querySelectorAll<HTMLAnchorElement>('.site-header__nav > a'));
 
-    expect(usersLink?.getAttribute('href')).toBe('/admin/users');
+    expect(adminLinks.map(link => link.getAttribute('href'))).toEqual([
+      '/admin/requests', '/admin/users', '/admin/automation', '/games', '/game-urls', '/products', '/tags',
+    ]);
+    expect(primaryLinks.map(link => link.getAttribute('href'))).toEqual([
+      '/home', '/about', '/faq', '/manual-checks', '/automatic-queue', '/watch-list', '/feedback/send',
+    ]);
+    expect(element.querySelector('a[href="/wishlist"]')).toBeNull();
   });
 });

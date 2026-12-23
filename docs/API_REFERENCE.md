@@ -140,6 +140,7 @@ Auth: Bearer JWT (global for protected groups). User-scoped resources return onl
 | DELETE | `/api/manual-checks/presets/{id}` | Delete an owned preset |
 | POST | `/api/manual-checks/runs` | Start a preset or preset-combination run |
 | GET | `/api/manual-checks/runs?gameId={gameId}&take={take}` | List run history |
+| GET | `/api/manual-checks/runs/history?pageNumber={pageNumber}&gameId={gameId}&fromUtc={fromUtc}&toUtcExclusive={toUtcExclusive}` | List authenticated user's run history in 20-row pages, newest first. Game and UTC date bounds are optional. |
 | GET | `/api/manual-checks/runs/{id}` | Read run setup, progress, and results |
 | POST | `/api/manual-checks/runs/{id}/pause` | Pause a standalone run |
 | POST | `/api/manual-checks/runs/{id}/continue` | Continue a paused standalone run |

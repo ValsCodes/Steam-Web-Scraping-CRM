@@ -1,5 +1,6 @@
 using SteamApp.Contracts.ManualCheck;
 using SteamApp.Contracts.AutomaticQueue;
+using SteamApp.Contracts.Pagination;
 using SteamApp.Domain.Enums;
 
 namespace SteamApp.Application.Abstractions.Persistence;
@@ -49,6 +50,7 @@ public interface IManualCheckDataService
     Task<ManualCheckRunDetailDto> CancelAsync(long runId, CancellationToken cancellationToken);
     Task<IReadOnlyList<ManualCheckRunSummaryDto>> GetRunsAsync(long? gameId, int take, CancellationToken cancellationToken);
     Task<IReadOnlyList<ManualCheckRunSummaryDto>> GetRunsAsync(string userId, long? gameId, int take, CancellationToken cancellationToken);
+    Task<PagedResponse<ManualCheckRunSummaryDto>> GetRunHistoryAsync(string userId, ManualCheckHistoryPageQuery request, CancellationToken cancellationToken);
     Task<ManualCheckRunDetailDto?> GetRunAsync(long id, CancellationToken cancellationToken);
     Task<bool> UserOwnsGameAsync(string userId, long gameId, CancellationToken cancellationToken);
     Task<bool> UserOwnsGameUrlAsync(string userId, long gameUrlId, CancellationToken cancellationToken);

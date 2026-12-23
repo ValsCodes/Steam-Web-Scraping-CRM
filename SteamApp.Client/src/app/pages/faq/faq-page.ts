@@ -77,7 +77,7 @@ export class FaqPage {
         {
           question: 'What market context can I manage?',
           answer:
-            'You can organize games, Steam market URLs, products, tags, item groups, stock history, wish-list conditions, and watch-list targets, then use that context in checks and reporting.',
+            'Administrators manage the shared catalog of games, Steam market URLs, products, tags, item groups, and stock history. Signed-in users can manage their watch-list targets and use the shared context in checks and reporting.',
         },
         {
           question: 'Do I need an account to use the workspace?',

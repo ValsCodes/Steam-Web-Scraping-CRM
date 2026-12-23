@@ -9,6 +9,8 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SteamApp.Contracts.ManualCheck;
 using SteamApp.Contracts.AutomaticQueue;
+using SteamApp.Contracts.Pagination;
+using SteamApp.Application.Common.Pagination;
 using SteamApp.Application.Utilities;
 using SteamApp.Domain.Entities;
 using SteamApp.Domain.Enums;
@@ -16,6 +18,7 @@ using SteamApp.Infrastructure.Persistence;
 using SteamApp.Application.Abstractions.Services;
 using SteamApp.Application.Common.Exceptions;
 using SteamApp.Infrastructure.ExternalServices.ManualChecks;
+using SteamApp.Infrastructure.Observability;
 
 namespace SteamApp.Infrastructure.Persistence.Repositories;
 
@@ -933,6 +936,88 @@ public sealed class ManualCheckDataService(
         CancellationToken cancellationToken)
     {
         await using var db = dbContextFactory.CreateDbContext();
+        var rows = await RunHistoryQuery(db, userId, gameId)
+            .Take(Math.Clamp(take, 1, 100))
+            .ToListAsync(cancellationToken);
+
+        return rows.Select(ToRunSummary).ToList();
+    }
+
+    public async Task<PagedResponse<ManualCheckRunSummaryDto>> GetRunHistoryAsync(
+        string userId,
+        ManualCheckHistoryPageQuery request,
+        CancellationToken cancellationToken)
+    {
+        using var activity = SteamAppTelemetry.StartOperation("manual-check.history");
+        activity?.SetTag("steamapp.history.requested_page", request.PageNumber ?? 1);
+        activity?.SetTag("steamapp.history.game_filter", request.GameId.HasValue);
+        activity?.SetTag("steamapp.history.from_filter", request.FromUtc.HasValue);
+        activity?.SetTag("steamapp.history.to_filter", request.ToUtcExclusive.HasValue);
+
+        var stage = "prepare-query";
+        try
+        {
+            await using var db = dbContextFactory.CreateDbContext();
+            activity?.SetTag("steamapp.history.provider", db.Database.ProviderName);
+            var query = RunHistoryQuery(db, userId, request.GameId);
+            if (request.FromUtc is { } from)
+            {
+                query = query.Where(x => x.Date >= from.UtcDateTime);
+            }
+            if (request.ToUtcExclusive is { } to)
+            {
+                query = query.Where(x => x.Date < to.UtcDateTime);
+            }
+
+            stage = "count";
+            int totalCount;
+            using (var countActivity = SteamAppTelemetry.StartOperation("manual-check.history.count"))
+            {
+                totalCount = await query.CountAsync(cancellationToken);
+                countActivity?.SetTag("steamapp.history.total_count", totalCount);
+            }
+
+            var pageWindow = (request with { PageSize = 20 }).ToPageWindow(totalCount);
+            activity?.SetTag("steamapp.history.total_count", totalCount);
+            activity?.SetTag("steamapp.history.page_number", pageWindow.PageNumber);
+            activity?.SetTag("steamapp.history.page_size", pageWindow.PageSize);
+
+            stage = "fetch-page";
+            List<ManualCheckRun> rows;
+            using (var fetchActivity = SteamAppTelemetry.StartOperation("manual-check.history.fetch-page"))
+            {
+                fetchActivity?.SetTag("steamapp.history.page_number", pageWindow.PageNumber);
+                fetchActivity?.SetTag("steamapp.history.page_size", pageWindow.PageSize);
+                rows = await query.ApplyPage(pageWindow).ToListAsync(cancellationToken);
+                fetchActivity?.SetTag("steamapp.history.rows_returned", rows.Count);
+            }
+
+            activity?.SetTag("steamapp.history.rows_returned", rows.Count);
+            stage = "map-summaries";
+            using var mappingActivity = SteamAppTelemetry.StartOperation("manual-check.history.map-summaries");
+            mappingActivity?.SetTag("steamapp.history.rows_returned", rows.Count);
+            var page = pageWindow.ToPagedResponse(rows.Select(ToRunSummary).ToList());
+            activity?.SetTag("steamapp.outcome", SteamAppTelemetry.SuccessOutcome);
+            stage = "dispose-context";
+            return page;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            activity?.SetTag("steamapp.history.interrupted_stage", stage);
+            activity?.SetTag("steamapp.outcome", SteamAppTelemetry.CancelledOutcome);
+            throw;
+        }
+        catch
+        {
+            activity?.SetTag("steamapp.history.interrupted_stage", stage);
+            SteamAppTelemetry.MarkError(activity);
+            throw;
+        }
+    }
+
+    private static IQueryable<ManualCheckRun> RunHistoryQuery(
+        ApplicationDbContext db, string? userId, long? gameId)
+    {
         IQueryable<ManualCheckRun> query = db.ManualCheckRuns
             .AsNoTracking()
             .Include(x => x.AutomaticQueueRunBlock)
@@ -946,13 +1031,7 @@ public sealed class ManualCheckDataService(
             query = query.Where(x => x.GameId == gameId.Value);
         }
 
-        var rows = await query
-            .OrderByDescending(x => x.Date)
-            .ThenByDescending(x => x.Id)
-            .Take(Math.Clamp(take, 1, 100))
-            .ToListAsync(cancellationToken);
-
-        return rows.Select(ToRunSummary).ToList();
+        return query.OrderByDescending(x => x.Date).ThenByDescending(x => x.Id);
     }
 
     public async Task<bool> UserOwnsGameAsync(string userId, long gameId, CancellationToken cancellationToken)
@@ -1971,7 +2050,7 @@ public sealed class ManualCheckDataService(
             },
             Status = (Wire.ManualCheckRunStatusEnum)row.Status,
             PauseReason = (Wire.AutomationPauseReasonEnum?)row.PauseReason,
-            Date = row.Date,
+            Date = DateTime.SpecifyKind(row.Date, DateTimeKind.Utc),
             StartedAtUtc = row.StartedAtUtc,
             CompletedAtUtc = row.CompletedAtUtc,
             DurationMilliseconds = GetRunDurationMilliseconds(row),
