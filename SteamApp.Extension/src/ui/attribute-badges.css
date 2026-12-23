@@ -1,0 +1,34 @@
+.tf2ks-anchor { position: relative !important; }
+.tf2ks-group {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: flex;
+  gap: 2px;
+  pointer-events: none;
+  z-index: 4;
+}
+.tf2ks-group > span {
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid #14202c;
+  box-shadow: 0 0 0 1px #ffffff75, 0 1px 3px #000b;
+  background: #101d2d;
+  color: #ecf8ff;
+}
+.tf2ks-group svg { display: block; width: 100%; height: 100%; }
+a.tf2ks-anchor:has(> img) { display: inline-block; }
+a:has(> img) > .tf2ks-group > span { width: 13px; height: 13px; }
+.tf2ks-tip {
+  position: fixed;
+  pointer-events: none;
+  z-index: 2147483647;
+  padding: 5px 8px;
+  border-radius: 3px;
+  border: 1px solid #688397;
+  background: #101d2d;
+  color: white;
+  font: 12px/1.4 Arial, sans-serif;
+}

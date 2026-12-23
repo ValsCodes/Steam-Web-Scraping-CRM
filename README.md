@@ -4,6 +4,7 @@ A full-stack Steam market intelligence and workflow automation platform.
 
 - **Frontend:** Angular 21 (`SteamApp.Client`)
 - **Backend:** .NET 11 Web API (`SteamApp.Server/SteamApp.WebAPI`)
+- **Chrome extension** — [TF2 Killstreak Badges](#tf2-killstreak-badges) runs independently on the Steam Community Market.
 - **Primary use case:** connect Steam catalog context with reusable matching rules, live manual checks, automated queues, monitoring targets, and auditable run history.
 
 SteamApp is not a traditional customer-relationship CRM. It is an operations workspace for turning repeated Steam market research into structured, explainable workflows.
@@ -14,6 +15,7 @@ SteamApp is not a traditional customer-relationship CRM. It is an operations wor
 ## Documentation index
 
 - [Getting Started](docs/GETTING_STARTED.md)
+- [Chrome extension installation and development](SteamApp.Extension/README.md)
 - [Architecture Overview](docs/ARCHITECTURE.md)
 - [API Reference](docs/API_REFERENCE.md)
 - [Local Observability](docs/OBSERVABILITY.md)
@@ -86,6 +88,26 @@ npm start
 
 Legacy pixel and standalone scraper implementations remain in the repository for compatibility, but their client routes are deprecated and they are not part of the active product navigation.
 
+## TF2 Killstreak Badges
+
+Compare TF2 weapons, Killstreak Kits, and Kit Fabricators directly on the Steam Community Market. A colored dot on the item image shows the Sheen, and a distinct symbol shows the Professional Killstreaker effect. Hover over either badge to see its full name. For Fabricators, the badges describe the kit the recipe produces.
+
+The extension recognizes all seven Sheens and seven Killstreakers in English descriptions. It checks each offer separately in grid and list views, including [My Active Sell Listings](https://steamcommunity.com/market/activelistings). [Market search](https://steamcommunity.com/market/search?appid=440) and [Market home](https://steamcommunity.com/market/) often group several offers together. If Steam omits individual attributes, the extension leaves the card blank. Open the item page to compare the offers.
+
+The extension uses only data Steam has already loaded. It makes no additional requests and runs without the Angular client, API, or database.
+
+### Install in Chrome
+
+From the repository root, run these commands with Node.js and npm installed.
+
+```sh
+cd SteamApp.Extension
+npm ci
+npm run build
+```
+
+Open `chrome://extensions`, enable **Developer mode**, select **Load unpacked**, and choose `SteamApp.Extension/.output/chrome-mv3`. Refresh any open Steam Market tabs.
+
 ## Tech stack
 
 ### Frontend
@@ -106,11 +128,18 @@ Legacy pixel and standalone scraper implementations remain in the repository for
 - RabbitMQ-backed and hosted background workers
 - Memory and Redis caching
 
+### Chrome extension
+
+- WXT and Chrome Manifest V3
+- Strict TypeScript and CSS
+- Vitest and jsdom
+
 ## Current repository layout
 
 ```text
 Steam-Web-Scraping-CRM/
 ├─ SteamApp.Client/                  # Angular application
+├─ SteamApp.Extension/               # TF2 Killstreak Badges for Chrome
 ├─ SteamApp.Server/
 │  ├─ SteamApp.WebAPI/              # ASP.NET Core API host
 │  ├─ SteamApp.Application/         # Use cases and application ports

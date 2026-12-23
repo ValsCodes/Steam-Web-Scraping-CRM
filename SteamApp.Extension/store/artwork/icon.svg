@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<defs>
+<linearGradient id="fire" x2="0.35" y2="1">
+<stop stop-color="#ffe266"/>
+<stop offset=".44" stop-color="#ff9133"/>
+<stop offset="1" stop-color="#ff4356"/>
+</linearGradient>
+</defs>
+<path d="M64 9 114 28v37q0 32-50 54Q14 97 14 65V28z" fill="#12162c"/>
+<path d="M64 15 108 32v32q0 29-44 48Q20 93 20 64V32z" fill="url(#fire)"/>
+<path d="M64 22 101 36v28q0 24-37 41Q27 88 27 64V36z" fill="#181936"/>
+<path d="M29 43 63 29 99 43v18L63 94 29 61z" fill="#2b2851"/>
+<path d="m27 57 20 21-4 10Q27 77 27 64zm74-4V65q-2 23-37 40l-6-3z" fill="url(#fire)"/>
+<path fill="#13152c" d="M75 26 36 70h20L43 107l50-53H72z"/>
+<path fill="#fffae5" d="M77 20 38 64h21L47 100l47-52H73z"/>
+</svg>

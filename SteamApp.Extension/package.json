@@ -1,0 +1,19 @@
+{
+  "name": "steamapp-extension",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wxt -b chrome",
+    "build": "wxt build -b chrome",
+    "typecheck": "wxt prepare && tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "jsdom": "^29.1.1",
+    "typescript": "^7.1.2",
+    "vitest": "^4.1.12",
+    "wxt": "^0.21.5"
+  }
+}

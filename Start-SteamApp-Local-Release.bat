@@ -70,7 +70,7 @@ rem create a separate empty database for this launcher.
 set "ASPNETCORE_ENVIRONMENT=Development"
 set "DOTNET_ENVIRONMENT=Development"
 set "ASPNETCORE_URLS=https://localhost:7443;http://localhost:5136"
-set "LOCAL_DB_NAME=db_steam_app2"
+set "LOCAL_DB_NAME=db_steam_app_5_2"
 set "CLIENT_HOST=127.0.0.1"
 set "CLIENT_PORT=4300"
 set "ConnectionStrings__DefaultConnection=Server=(localdb)\MSSQLLocalDB;Database=%LOCAL_DB_NAME%;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=True"
