@@ -5,6 +5,6 @@ export default defineConfig({
   manifestVersion: 3,
   manifest: {
     name: 'TF2 Killstreak Badges',
-    description: 'See TF2 Sheens and Killstreaker effects on weapons, kits, and fabricators in Steam inventories and Market listings.',
+    description: 'See TF2 Strange Parts, Sheens and Killstreakers in Steam inventories and Market listings. Hover for names and part prices.',
   },
 });

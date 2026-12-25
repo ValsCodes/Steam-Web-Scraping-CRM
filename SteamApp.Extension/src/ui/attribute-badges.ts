@@ -17,7 +17,7 @@ const paths: Record<Tf2Killstreaker, string> = {
   Tornado: 'M1 2h14l-2 3H3zM4 7h8l-2 3H6zM7 12h3l-3 3z',
 };
 
-export function badges({ sheen, killstreaker }: Tf2KillstreakAttributes): HTMLSpanElement {
+export function badges({ sheen, killstreaker, parts }: Tf2KillstreakAttributes): HTMLSpanElement {
   const group = document.createElement('span');
   group.className = 'tf2ks-group';
   if (sheen) {
@@ -43,6 +43,20 @@ export function badges({ sheen, killstreaker }: Tf2KillstreakAttributes): HTMLSp
     svg.append(path);
     icon.append(svg);
     group.append(icon);
+  }
+  if (parts?.length) {
+    const row = document.createElement('span');
+    row.className = 'tf2ks-parts';
+    for (const part of parts) {
+      // Steam sizes descendant images as full inventory artwork.
+      const icon = document.createElement('span');
+      icon.setAttribute('role', 'img');
+      icon.style.backgroundImage = 'url("' + part.icon + '")';
+      icon.className = part.keys > 1 ? 'tf2ks-green' : 'tf2ks-red';
+      icon.setAttribute('aria-label', part.name + ': ' + part.eur);
+      row.append(icon);
+    }
+    group.append(row);
   }
   return group;
 }

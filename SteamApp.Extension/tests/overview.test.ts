@@ -86,12 +86,14 @@ test('recycled active row follows the committed component and drops ambiguous me
 test('grouped search results cannot borrow attributes from an example item', () => {
   history.replaceState(null, '', '/market/search?appid=440');
   const result = { cSellOrders: 1, asset_description: description('Manndarin') };
+  result.asset_description.descriptions.push({ value: '(Sappers Removed: 0)' });
   imageLink({ result });
   imageLink({ result: { ...result, listingid: '112', cSellOrders: 3 } });
   const single = imageLink({ result: { ...result, listingid: '111' } });
   const read = listingReader();
   expect(read().size).toBe(1);
   expect(read().get(single.link)?.sheen).toBe('Manndarin');
+  expect(read().get(single.link)?.parts?.[0]?.name).toBe('Sappers Destroyed');
   history.replaceState(null, '', '/market/search?appid=730');
   expect(read().size).toBe(0);
 });
@@ -119,4 +121,53 @@ test('active image has a working tooltip and badges clear on navigation', async 
     await new Promise(resolve => setTimeout(resolve, 70));
     expect(document.querySelector('.tf2ks-group')).toBeNull();
   } finally { stop(); }
+});
+
+test('Market home keeps the listing preview on the name and badge tooltips on the thumbnail', async () => {
+  const desc = description('Team Shine');
+  desc.descriptions.push({ value: '(Critical Kills: 0)' });
+  const { link } = imageLink({ activeListing: { listing: { listingid: '456' }, description: desc } });
+  const image = link.querySelector('img')!;
+  const thumbnail = document.createElement('div');
+  thumbnail.style.cssText = '--max-height: 48px; --aspect-ratio: 1/1';
+  const nameLink = document.createElement('a');
+  nameLink.href = link.href;
+  nameLink.textContent = name;
+  link.replaceWith(thumbnail, nameLink);
+  thumbnail.append(link);
+
+  let previews = 0;
+  let clicks = 0;
+  const preview = () => { previews++; };
+  thumbnail.addEventListener('mouseenter', preview);
+  thumbnail.addEventListener('mousemove', preview, { once: true });
+  nameLink.addEventListener('mouseenter', preview);
+  link.addEventListener('click', event => { event.preventDefault(); clicks++; });
+  const enter = () => {
+    thumbnail.dispatchEvent(new MouseEvent('mouseenter'));
+    image.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+  };
+  const stop = watch();
+  try {
+    await new Promise(resolve => setTimeout(resolve, 70));
+    enter();
+    expect(previews).toBe(0);
+    image.dispatchEvent(new MouseEvent('pointermove', { bubbles: true }));
+    expect(document.querySelector('.tf2ks-tip')?.textContent).toBe('Sheen: Team Shine');
+    link.querySelector<HTMLElement>('.tf2ks-green')!.getBoundingClientRect = () => new DOMRect(20, 20, 12, 12);
+    image.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 24, clientY: 24 }));
+    expect(document.querySelector('.tf2ks-tip')?.textContent).toBe('Critical Kills: 1.85 - 2.31 EUR');
+    image.click();
+    expect(clicks).toBe(1);
+    nameLink.dispatchEvent(new MouseEvent('mouseenter'));
+    nameLink.dispatchEvent(new MouseEvent('pointermove', { bubbles: true }));
+    expect(previews).toBe(1);
+    expect(document.querySelector('.tf2ks-tip')).toBeNull();
+    history.replaceState(null, '', '/market/activelistings');
+    enter();
+    expect(previews).toBe(3);
+  } finally { stop(); }
+  history.replaceState(null, '', '/market/');
+  enter();
+  expect(previews).toBe(4);
 });

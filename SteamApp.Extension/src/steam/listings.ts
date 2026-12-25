@@ -1,14 +1,17 @@
-import { parseAttributes, type Tf2KillstreakAttributes } from '../tf2/attribute-parser';
+import { attributeReader, hasAttributes, type Tf2KillstreakAttributes } from '../tf2/attribute-parser';
 
 interface Offer {
   listingid?: unknown;
   appid?: unknown;
   asset?: { appid?: unknown; assetid?: unknown; id?: unknown };
-  description?: { appid?: unknown; market_hash_name?: unknown; descriptions?: unknown };
+  description?: { appid?: unknown; classid?: unknown; market_hash_name?: unknown; descriptions?: unknown };
 }
 
 interface Fiber {
   memoizedProps?: {
+    appid?: unknown;
+    description?: Offer['description'];
+    order?: { listingid?: unknown; appid?: unknown; classid?: unknown; assetid?: unknown };
     listing?: Offer;
     activeListing?: Offer & { listing?: { listingid?: unknown } };
     sale?: Offer;
@@ -90,18 +93,49 @@ function readOffer(image: Element, page: Surface, detail: string | null): Offer 
   }
 }
 
-type Cached = { source: unknown; attributes: Tf2KillstreakAttributes };
+// "Selling - My Listings" has no detail links. The thumbnail component
+// receives a class description and its enclosing sell row owns the order.
+function sellDescription(image: Element) {
+  let fiber = currentFiber(image);
+  let desc: Offer['description'];
+  for (let depth = 0; fiber && depth < 40; depth++, fiber = fiber.return) {
+    const props = fiber.memoizedProps;
+    if (!props) continue;
+    if (!desc && props.description && String(props.appid) === '440') desc = props.description;
+    const order = props.order;
+    if (!order) continue;
+    if (!desc || String(desc.appid) !== '440' || String(order.appid) !== '440' ||
+        !listingId(order.listingid) || !listingId(order.assetid) ||
+        !listingId(order.classid) || listingId(order.classid) !== listingId(desc.classid)) return;
+    return desc;
+  }
+}
+
+function addSellRows(matches: Map<HTMLElement, Tf2KillstreakAttributes>, read: ReturnType<typeof attributeReader>) {
+  const path = location.pathname.match(/^\/market\/listings\/440\/([^/]+)\/?$/);
+  if (!path?.[1]) return;
+  for (const image of document.querySelectorAll('img[alt=""][src*="/economy/image/"]')) {
+    const host = image.parentElement;
+    if (!host || image.closest('a[href]') || !image.nextElementSibling?.matches('div:has(> span)')) continue;
+    try {
+      const desc = sellDescription(image);
+      const name = decodeURIComponent(path[1]);
+      if (desc?.market_hash_name !== name || !Array.isArray(desc.descriptions)) continue;
+      const attributes = read(desc.descriptions, name);
+      if (hasAttributes(attributes)) matches.set(host, attributes);
+    } catch {
+      // Ignore unavailable row metadata during Steam navigation.
+    }
+  }
+}
 
 export function listingReader() {
-  let cache = new Map<string, Cached>();
+  const readAttributes = attributeReader();
   return () => {
-    const next = new Map<string, Cached>();
     const matches = new Map<HTMLElement, Tf2KillstreakAttributes>();
     const page = surface();
-    if (!page) {
-      cache.clear();
-      return matches;
-    }
+    if (!page) return matches;
+    if (page === 'item') addSellRows(matches, readAttributes);
     const selector = page === 'item' ? 'a[href*="detail="]' : 'a[href*="/market/listings/440/"]';
     for (const link of document.querySelectorAll<HTMLAnchorElement>(selector)) {
       try {
@@ -122,18 +156,12 @@ export function listingReader() {
             desc?.market_hash_name !== name || !Array.isArray(desc.descriptions)) continue;
         const host = image instanceof HTMLImageElement ? image.parentElement : image;
         if (!host) continue;
-        const key = offer.listingid + '/' + name;
-        let parsed = cache.get(key);
-        if (!parsed || parsed.source !== desc.descriptions) {
-          parsed = { source: desc.descriptions, attributes: parseAttributes(desc.descriptions, /Kit Fabricator$/i.test(name)) };
-        }
-        next.set(key, parsed);
-        if (parsed.attributes.sheen || parsed.attributes.killstreaker) matches.set(host, parsed.attributes);
+        const attributes = readAttributes(desc.descriptions, name);
+        if (hasAttributes(attributes)) matches.set(host, attributes);
       } catch {
         // A malformed link or unavailable Steam component must not affect other rows.
       }
     }
-    cache = next;
     return matches;
   };
 }

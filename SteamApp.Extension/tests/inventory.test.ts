@@ -75,3 +75,40 @@ test('handles late tiles, hover through the link, reuse and cleanup', async () =
   } finally { stop(); }
   expect(document.querySelector('.tf2ks-group')).toBeNull();
 });
+
+test('shows a hat without a sheen and clears its tooltip when parts change', async () => {
+  const { tile, link, rgItem } = makeTile('51', '(Medics Killed: 0)');
+  rgItem.description.market_hash_name = 'Strange Federal Casemaker';
+  const tick = () => new Promise(resolve => setTimeout(resolve, 65));
+  const stop = watch();
+  try {
+    await tick();
+    link.dispatchEvent(new MouseEvent('pointermove', { bubbles: true }));
+    expect(document.querySelector('.tf2ks-tip')?.textContent).toBe('Medics Killed: 2.03 - 2.22 EUR');
+    rgItem.description.descriptions[0]!.value = '(Revenges: 7)';
+    tile.classList.add('selected');
+    await tick();
+    expect(document.querySelector('.tf2ks-tip')).toBeNull();
+    expect(tile.querySelectorAll('.tf2ks-parts > span')).toHaveLength(1);
+    expect(tile.querySelector('.tf2ks-red')?.getAttribute('aria-label')?.split(':')[0]).toBe('Revenge Kills');
+  } finally { stop(); }
+});
+
+test('Steam inventory image sizing only applies to the artwork, even with multiple parts', async () => {
+  const { tile, link, rgItem } = makeTile('77', '(Allied Healing Done: 0)');
+  const stop = watch();
+  try {
+    await new Promise(resolve => setTimeout(resolve, 65));
+    expect(tile.querySelectorAll('img')).toHaveLength(1);
+    const healing = tile.querySelector<HTMLElement>('.tf2ks-parts > [role="img"]')!;
+    expect(healing.style.backgroundImage).toContain('data:image/png;base64,');
+    link.dispatchEvent(new MouseEvent('pointermove', { bubbles: true }));
+    expect(document.querySelector('.tf2ks-tip')?.textContent).toBe('Allied Healing Done: 2.86 - 3.32 EUR');
+    rgItem.description.descriptions.push({ value: '(Airborne Enemy Kills: 0)' });
+    tile.classList.add('selected');
+    await new Promise(resolve => setTimeout(resolve, 65));
+    expect(tile.querySelectorAll('img')).toHaveLength(1);
+    expect(tile.querySelectorAll('.tf2ks-parts > [role="img"]')).toHaveLength(2);
+    expect(tile.querySelector('[aria-label^="Airborne Enemies Killed:"]')).toBeTruthy();
+  } finally { stop(); }
+});

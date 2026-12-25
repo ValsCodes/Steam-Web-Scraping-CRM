@@ -7,14 +7,27 @@ import type { Tf2KillstreakAttributes } from '../tf2/attribute-parser';
 export function watch() {
   const inventory = isInventoryPage();
   const read = inventory ? inventoryReader() : listingReader();
-  const mounted = new Map<HTMLElement, { group: HTMLElement; value: Tf2KillstreakAttributes; anchored: boolean }>();
+  const mounted = new Map<HTMLElement, {
+    group: HTMLElement;
+    value: Tf2KillstreakAttributes;
+    anchored: boolean;
+    thumbnail?: HTMLElement;
+  }>();
   const tip = document.createElement('span');
   tip.className = 'tf2ks-tip';
   tip.setAttribute('role', 'tooltip');
   let frame = 0;
 
+  // Steam arms its delayed preview on both mouseenter and the first mousemove.
+  // The name has a separate trigger. Leave pointermove, mouseleave and clicks alone.
+  function suppressPreview(event: MouseEvent) {
+    if (/^\/market\/?$/.test(location.pathname)) event.stopImmediatePropagation();
+  }
+
   function remove(host: HTMLElement) {
     const previous = mounted.get(host);
+    previous?.thumbnail?.removeEventListener('mouseenter', suppressPreview, true);
+    previous?.thumbnail?.removeEventListener('mousemove', suppressPreview, true);
     previous?.group.remove();
     if (previous?.anchored) host.classList.remove('tf2ks-anchor');
     mounted.delete(host);
@@ -28,6 +41,8 @@ export function watch() {
     for (const [host, old] of mounted) {
       const current = matches.get(host);
       if (!current || old.value.sheen !== current.sheen || old.value.killstreaker !== current.killstreaker ||
+          old.value.parts?.length !== current.parts?.length ||
+          old.value.parts?.some((part, index) => part !== current.parts?.[index]) ||
           old.group.parentElement !== host) remove(host);
     }
     for (const [host, value] of matches) {
@@ -36,7 +51,11 @@ export function watch() {
       const anchored = getComputedStyle(host).position === 'static';
       if (anchored) host.classList.add('tf2ks-anchor');
       host.append(group);
-      mounted.set(host, { group, value, anchored });
+      const thumbnail = host instanceof HTMLAnchorElement && host.parentElement?.matches('[style*="--aspect-ratio"]')
+        ? host.parentElement : undefined;
+      thumbnail?.addEventListener('mouseenter', suppressPreview, true);
+      thumbnail?.addEventListener('mousemove', suppressPreview, true);
+      mounted.set(host, { group, value, anchored, thumbnail });
     }
   }
 
@@ -48,15 +67,19 @@ export function watch() {
       const host = inventory
         ? node.closest<HTMLElement>('.item.app440.context2')
         : node.closest('a[href]')?.querySelector('.tf2ks-group')?.parentElement;
-      const entry = (host && mounted.get(host)) ?? mounted.get(node as HTMLElement) ??
-        (node.parentElement && mounted.get(node.parentElement));
-      if (entry) for (const icon of entry.group.children) {
+      // The zoom control can put an SVG path several levels below the artwork.
+      let entry = host && mounted.get(host);
+      for (let parent: Element | null = node; parent && !entry; parent = parent.parentElement) {
+        if (parent instanceof HTMLElement) entry = mounted.get(parent);
+      }
+      if (entry) for (const icon of entry.group.querySelectorAll('[aria-label]')) {
         const box = icon.getBoundingClientRect();
         if (event.clientX < box.left || event.clientX > box.right ||
             event.clientY < box.top || event.clientY > box.bottom) continue;
         const label = icon.getAttribute('aria-label');
         if (tip.textContent !== label) tip.textContent = label;
-        if (!tip.isConnected) document.body.append(tip);
+        const layer = entry.group.closest('dialog[open]') ?? document.body;
+        if (tip.parentElement !== layer) layer.append(tip);
         tip.style.left = Math.max(0, Math.min(box.left, innerWidth - tip.offsetWidth)) + 'px';
         tip.style.top = (box.top > tip.offsetHeight + 6 ? box.top - tip.offsetHeight - 5 : box.bottom + 5) + 'px';
         return;

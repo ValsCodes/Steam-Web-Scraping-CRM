@@ -34,6 +34,9 @@ test.each(['/id/example/inventory/', '/market/activelistings'])(
       document.querySelector('#line')!.firstChild!.nodeValue = 'Sheen: Hot Rod';
       await tick();
       expect(art.querySelector('[aria-label="Sheen: Hot Rod"]')).toBeTruthy();
+      document.querySelector('#line')!.textContent = '(Airborne Enemy Kills: 0)';
+      await tick();
+      expect(art.querySelector('.tf2ks-green')?.getAttribute('aria-label')?.split(':')[0]).toBe('Airborne Enemies Killed');
       document.querySelector('img')!.alt = 'Professional Killstreak Knife Kit Fabricator';
       await tick();
       expect(art.querySelector('.tf2ks-group')).toBeNull();

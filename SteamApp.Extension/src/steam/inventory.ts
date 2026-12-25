@@ -1,4 +1,4 @@
-import { parseAttributes, type Tf2KillstreakAttributes } from '../tf2/attribute-parser';
+import { attributeReader, hasAttributes, type Tf2KillstreakAttributes } from '../tf2/attribute-parser';
 
 interface InventoryTile extends HTMLElement {
   rgItem?: {
@@ -15,7 +15,7 @@ export function isInventoryPage() {
 }
 
 export function inventoryReader() {
-  const cache = new WeakMap<unknown[], Tf2KillstreakAttributes>();
+  const readAttributes = attributeReader();
   return () => {
     const matches = new Map<HTMLElement, Tf2KillstreakAttributes>();
     if (!isInventoryPage()) return matches;
@@ -29,13 +29,9 @@ export function inventoryReader() {
           tile.querySelector(':scope > a.inventory_item_link')?.getAttribute('href') !== '#' + tile.id) continue;
 
       const lines = desc.descriptions;
-      let attributes = cache.get(lines);
-      if (!attributes) {
-        const recipe = typeof desc.market_hash_name === 'string' && /Kit Fabricator$/i.test(desc.market_hash_name);
-        attributes = parseAttributes(lines, recipe);
-        cache.set(lines, attributes);
-      }
-      if (attributes.sheen || attributes.killstreaker) matches.set(tile, attributes);
+      const name = typeof desc.market_hash_name === 'string' ? desc.market_hash_name : '';
+      const attributes = readAttributes(lines, name);
+      if (hasAttributes(attributes)) matches.set(tile, attributes);
     }
     return matches;
   };
