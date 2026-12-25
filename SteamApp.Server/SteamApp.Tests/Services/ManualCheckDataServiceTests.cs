@@ -12,12 +12,144 @@ using SteamApp.Domain.Entities;
 using SteamApp.Domain.Enums;
 using SteamApp.Tests.TestSupport;
 using SteamApp.Application.Common.Exceptions;
+using SteamApp.Application.Features.ManualChecks;
+using SteamApp.Application.Abstractions.Services;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 
 namespace SteamApp.Tests.Services;
 
 [TestFixture]
 public sealed class ManualCheckDataServiceTests
 {
+    [Test]
+    public async Task FavoritesOnly_LastFavoriteDeactivatedBeforeStart_CompletesWithoutSteam()
+    {
+        using var database = TestDb.CreateDatabase();
+        var db = database.Context;
+        TestDb.SeedBaseline(db);
+        var source = db.GameUrls.Single(x => x.Id == 1);
+        source.PartialUrl = "https://steamcommunity.com/market/listings/440/";
+        source.ScrapingModeId = (long)ScrapingModeEnum.ManualBatch;
+        db.ProductFavorites.Add(new ProductFavorite { ProductId = 1, UserId = TestDb.TestUserId });
+        await db.SaveChangesAsync();
+
+        var service = new ManualCheckDataService(database.Factory);
+        var preset = await service.CreatePresetAsync(TestDb.TestUserId, PresetInput("Favorite check"), CancellationToken.None);
+        var ids = await service.GetFavoriteProductIdsAsync(TestDb.TestUserId, 1, CancellationToken.None);
+        Assert.That(ids, Is.EqualTo(new long[] { 1 }));
+        await Assert.ThrowsAsync<ManualCheckRequestException>(() =>
+            service.GetFavoriteProductIdsAsync("other", 1, CancellationToken.None));
+        await Assert.ThrowsAsync<ManualCheckRequestException>(() =>
+            service.GetFavoriteProductIdsAsync(TestDb.TestUserId, 2, CancellationToken.None));
+        var setup = await service.PrepareRunSetupAsync(TestDb.TestUserId, 1, preset.Id, null, null, false, ids, CancellationToken.None);
+        setup.FavoritesOnly = true;
+        var run = await service.CreateRunFromSetupAsync(setup, CancellationToken.None);
+        db.Products.Single(x => x.Id == 1).IsActive = false;
+        await db.SaveChangesAsync();
+        var execution = new ManualCheckExecutionService(
+            Mock.Of<IManualCheckListingSource>(MockBehavior.Strict),
+            service,
+            Mock.Of<IManualCheckDelay>(MockBehavior.Strict),
+            NullLogger<ManualCheckExecutionService>.Instance);
+        await execution.ExecuteAsync(run.Id, CancellationToken.None, CancellationToken.None);
+        var detail = await service.GetRunAsync(run.Id, CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(detail!.Status, Is.EqualTo(Wire.ManualCheckRunStatusEnum.Succeeded));
+            Assert.That(detail.TotalProducts, Is.Zero);
+            Assert.That(detail.CheckedProducts, Is.Zero);
+            Assert.That(detail.Setup.RequestedProductIds, Is.Empty);
+        });
+        await Assert.ThrowsAsync<ManualCheckRequestException>(() => service.RerunAsync(run.Id, false, CancellationToken.None));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ChangedListingLimit_SinglePresetAfterRoleLoss_DeniesResumeAndRerun(bool legacy)
+    {
+        using var database = TestDb.CreateSeededDatabase();
+        var source = database.Context.GameUrls.Single(x => x.Id == 1);
+        source.PartialUrl = "https://steamcommunity.com/market/listings/440/";
+        database.Context.SaveChanges();
+        var service = new ManualCheckDataService(database.Factory);
+        var token = CancellationToken.None;
+        var input = PresetInput("Single with custom limit");
+        input.ListingLimit = 37;
+        var preset = await service.CreatePresetAsync(input, token);
+        var run = await service.CreateRunAsync(TestDb.TestUserId, 1, preset.Id, null, false, [1], token);
+        await service.PauseAsync(run.Id, token);
+        await service.UpdateListingLimitAsync(run.Id, 45, token);
+        if (legacy)
+        {
+            await using var db = database.Factory.CreateDbContext();
+            var row = await db.ManualCheckRuns.SingleAsync(x => x.Id == run.Id, token);
+            var setup = JObject.Parse(row.SetupJson);
+            setup.Remove(nameof(ManualCheckSetupDto.OriginalPresetListingLimit));
+            row.SetupJson = setup.ToString();
+            await db.SaveChangesAsync(token);
+        }
+        else
+        {
+            input.ListingLimit = 45;
+            await service.UpdatePresetAsync(preset.Id, input, token);
+        }
+
+        var adminCopy = await service.RerunAsync(run.Id, true, token);
+        foreach (var id in new[] { run.Id, adminCopy.Id })
+        {
+            var denied = await Assert.ThrowsAsync<ManualCheckRequestException>(() => service.RerunAsync(id, false, token));
+            Assert.That(denied!.StatusCode, Is.EqualTo(403));
+        }
+        var blocked = await Assert.ThrowsAsync<ManualCheckRequestException>(() => service.ContinueAsync(run.Id, false, token));
+        Assert.That(blocked!.StatusCode, Is.EqualTo(403));
+        Assert.That((await service.GetRunAsync(run.Id, token))!.Status, Is.EqualTo(Wire.ManualCheckRunStatusEnum.Paused));
+        await service.UpdateListingLimitAsync(run.Id, 37, token);
+        var resumed = await service.ContinueAsync(run.Id, false, token);
+        Assert.That(resumed.Status, Is.EqualTo(Wire.ManualCheckRunStatusEnum.Queued));
+    }
+
+    [TestCase("cache")]
+    [TestCase("inline")]
+    [TestCase("override")]
+    public async Task ContinueAsync_LostAdminRole_DeniesRestrictedSnapshotsBeforeStateChange(string setting)
+    {
+        using var database = TestDb.CreateSeededDatabase();
+        var source = database.Context.GameUrls.Single(x => x.Id == 1);
+        source.PartialUrl = "https://steamcommunity.com/market/listings/440/";
+        database.Context.SaveChanges();
+        var service = new ManualCheckDataService(database.Factory);
+        var token = CancellationToken.None;
+        var preset = await service.CreatePresetAsync(PresetInput("Paused check"), token);
+        var setup = await service.PrepareRunSetupAsync(
+            TestDb.TestUserId, 1, preset.Id, null, null, setting == "cache", [1], token);
+        if (setting == "inline")
+        {
+            setup.PresetId = null;
+        }
+        if (setting == "override")
+        {
+            setup.PresetId = null;
+            setup.PresetCombination = new ManualCheckPresetCombinationDto { ListingLimit = 25 };
+            setup.ListingLimit = 25;
+        }
+        var run = await service.CreateRunFromSetupAsync(setup, token);
+        await service.PauseAsync(run.Id, token);
+
+        var denied = await Assert.ThrowsAsync<ManualCheckRequestException>(() =>
+            service.ContinueAsync(run.Id, false, token));
+        Assert.That(denied!.StatusCode, Is.EqualTo(403));
+        Assert.That((await service.GetRunAsync(run.Id, token))!.Status, Is.EqualTo(Wire.ManualCheckRunStatusEnum.Paused));
+        if (setting != "cache")
+        {
+            var rerunDenied = await Assert.ThrowsAsync<ManualCheckRequestException>(() =>
+                service.RerunAsync(run.Id, false, token));
+            Assert.That(rerunDenied!.StatusCode, Is.EqualTo(403));
+        }
+        var continued = await service.ContinueAsync(run.Id, true, token);
+        Assert.That(continued.Status, Is.EqualTo(Wire.ManualCheckRunStatusEnum.Queued));
+    }
+
     [Test]
     public async Task PresetsAndRunsHaveExplicitPersonalOwnership()
     {
@@ -73,6 +205,38 @@ public sealed class ManualCheckDataServiceTests
             Assert.That(storedCriteria[1].ConditionOperatorId, Is.EqualTo((long)ManualCheckConditionOperatorEnum.AndNot));
             Assert.That(operators.Select(x => x.Name), Is.EqualTo(new[] { "AND", "OR", "AND NOT", "OR NOT", "XOR", "NAND", "NOR" }));
         });
+    }
+
+    [Test]
+    public async Task SaveCombination_MixedTerms_PrivateOrderedReferencesRequireAvailablePresets()
+    {
+        using var database = TestDb.CreateSeededDatabase();
+        var service = new ManualCheckDataService(database.Factory);
+        var token = CancellationToken.None;
+        var first = await service.CreateGlobalPresetAsync(TestDb.TestUserId, PresetInput("Shared"), token);
+        var second = await service.CreatePresetAsync(TestDb.TestUserId, PresetInput("Private"), token);
+        var third = await service.CreateGlobalPresetAsync(TestDb.TestUserId, PresetInput("Another"), token);
+        var terms = Combination(third.Id, first.Id).Terms;
+        terms.Add(new ManualCheckPresetCombinationTermWriteDto
+        {
+            PresetId = second.Id,
+            Operator = Wire.ManualCheckPresetCombinationOperatorEnum.Or
+        });
+        var input = new ManualCheckCombinationDto { GameId = 1, Name = "My mix", Terms = terms };
+        await service.SaveCombinationAsync(TestDb.TestUserId, input, token);
+        var reopened = (await service.GetCombinationsAsync(TestDb.TestUserId, 1, token)).Single();
+        Assert.That(reopened.Name, Is.EqualTo(input.Name));
+        Assert.That(reopened.Terms.Select(x => (x.PresetId, x.Operator)), Is.EqualTo(terms.Select(x => (x.PresetId, x.Operator))));
+        Assert.That(await service.GetCombinationsAsync("another-user", 1, token), Is.Empty);
+        var denied = await Assert.ThrowsAsync<ManualCheckRequestException>(() =>
+            service.SaveCombinationAsync("another-user", input, token));
+        Assert.That(denied!.StatusCode, Is.EqualTo(404));
+
+        await service.DeletePresetAsync(TestDb.TestUserId, second.Id, token);
+        var missing = await Assert.ThrowsAsync<ManualCheckRequestException>(() =>
+            service.PrepareRunSetupAsync(TestDb.TestUserId, 1, null,
+                new ManualCheckPresetCombinationWriteDto { Terms = reopened.Terms }, null, false, null, token));
+        Assert.That(missing!.Message, Does.Contain(second.Id.ToString()));
     }
 
     [Test]
@@ -629,7 +793,7 @@ public sealed class ManualCheckDataServiceTests
         database.Context.GameUrlsProducts.Add(new GameUrlProducts { GameUrlId = 1, ProductId = 3 });
         database.Context.SaveChanges();
 
-        var rerun = await service.RerunAsync(original.Id, CancellationToken.None);
+        var rerun = await service.RerunAsync(original.Id, false, CancellationToken.None);
         var originalDetail = await service.GetRunAsync(original.Id, CancellationToken.None);
         var rerunDetail = await service.GetRunAsync(rerun.Id, CancellationToken.None);
 
@@ -666,7 +830,7 @@ public sealed class ManualCheckDataServiceTests
         originalRow.SetupJson = legacySetup.ToString();
         database.Context.SaveChanges();
 
-        var rerun = await service.RerunAsync(original.Id, CancellationToken.None);
+        var rerun = await service.RerunAsync(original.Id, false, CancellationToken.None);
         var rerunDetail = await service.GetRunAsync(rerun.Id, CancellationToken.None);
 
         Assert.That(rerunDetail!.Setup.ListingLimit, Is.EqualTo(10));
@@ -702,7 +866,7 @@ public sealed class ManualCheckDataServiceTests
         originalRow.SetupJson = legacySetup.ToString();
         database.Context.SaveChanges();
 
-        var rerun = await service.RerunAsync(original.Id, CancellationToken.None);
+        var rerun = await service.RerunAsync(original.Id, false, CancellationToken.None);
         var detail = await service.GetRunAsync(rerun.Id, CancellationToken.None);
 
         Assert.Multiple(() =>
@@ -755,7 +919,7 @@ public sealed class ManualCheckDataServiceTests
         });
         database.Context.GameUrlsProducts.Add(new GameUrlProducts { GameUrlId = 1, ProductId = 4 });
         database.Context.SaveChanges();
-        var rerun = await service.RerunAsync(run.Id, CancellationToken.None);
+        var rerun = await service.RerunAsync(run.Id, false, CancellationToken.None);
         var rerunDetail = await service.GetRunAsync(rerun.Id, CancellationToken.None);
 
         var empty = await Assert.ThrowsAsync<ManualCheckRequestException>(() =>
@@ -833,7 +997,7 @@ public sealed class ManualCheckDataServiceTests
         var row = database.Context.ManualCheckRuns.Single(x => x.Id == run.Id);
         firstInput.Criteria[0].ValueContains = "Changed after the original run";
         await service.UpdatePresetAsync(first.Id, firstInput, CancellationToken.None);
-        var rerun = await service.RerunAsync(run.Id, CancellationToken.None);
+        var rerun = await service.RerunAsync(run.Id, true, CancellationToken.None);
         var rerunDetail = await service.GetRunAsync(rerun.Id, CancellationToken.None);
 
         Assert.Multiple(() =>
@@ -935,7 +1099,7 @@ public sealed class ManualCheckDataServiceTests
         database.Context.SaveChanges();
 
         var exception = await Assert.ThrowsAsync<ManualCheckRequestException>(() =>
-            service.RerunAsync(original.Id, CancellationToken.None));
+            service.RerunAsync(original.Id, false, CancellationToken.None));
 
         Assert.That(exception!.StatusCode, Is.EqualTo(400));
     }
@@ -1049,7 +1213,7 @@ public sealed class ManualCheckDataServiceTests
             0,
             results,
             CancellationToken.None);
-        var continued = await service.ContinueAsync(run.Id, CancellationToken.None);
+        var continued = await service.ContinueAsync(run.Id, false, CancellationToken.None);
         var resumed = await service.MarkRunningAndGetRunAsync(run.Id, CancellationToken.None);
 
         Assert.Multiple(() =>
@@ -1148,7 +1312,7 @@ public sealed class ManualCheckDataServiceTests
         var firstPause = await service.GetRunAsync(row.Id, CancellationToken.None);
         clock.Advance(TimeSpan.FromSeconds(10));
         var stillPaused = await service.GetRunAsync(row.Id, CancellationToken.None);
-        await service.ContinueAsync(row.Id, CancellationToken.None);
+        await service.ContinueAsync(row.Id, true, CancellationToken.None);
         await service.MarkRunningAndGetRunAsync(row.Id, CancellationToken.None);
         clock.Advance(TimeSpan.FromSeconds(3));
         await service.PauseAsync(row.Id, CancellationToken.None);

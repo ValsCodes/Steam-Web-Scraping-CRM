@@ -33,6 +33,7 @@ import {
   ManualCheckGroupNode,
   parseManualCheckExpression,
 } from './manual-check-expression';
+import { AuthService } from '../../services/auth/auth.service';
 import { ManualCheckSteamResultDialogComponent } from './manual-check-steam-result-dialog.component';
 import {
   ManualCheckMatchesDialogComponent,
@@ -58,7 +59,7 @@ export interface ManualCheckTraceDialogData {
     <mat-dialog-content class="manual-check-trace">
       @if (detail(); as loadedDetail) {
         <p class="manual-check-trace__intro">
-          {{ loadedDetail.presetName }} · Correlation ID: {{ loadedDetail.correlationId }}
+          {{ loadedDetail.presetName }} @if (isAdmin) { · Correlation ID: {{ loadedDetail.correlationId }} }
         </p>
       }
 
@@ -75,7 +76,7 @@ export interface ManualCheckTraceDialogData {
       } @else if (detail(); as run) {
         <nav class="manual-check-trace__tabs" aria-label="Run trace sections">
           <button mat-stroked-button type="button" (click)="view = 'setup'" [class.manual-check-trace__tab--active]="view === 'setup'">Setup</button>
-          <button mat-stroked-button type="button" (click)="view = 'results'" [class.manual-check-trace__tab--active]="view === 'results'">Checks ({{ run.results.productTraces.length }})</button>
+          <button mat-stroked-button type="button" (click)="view = 'results'" [class.manual-check-trace__tab--active]="view === 'results'">Checks ({{ run.results.productTraces.length || run.results.matches.length }})</button>
           <button mat-stroked-button type="button" (click)="view = 'errors'" [class.manual-check-trace__tab--active]="view === 'errors'">Errors ({{ run.results.errors.length }})</button>
         </nav>
 
@@ -93,25 +94,27 @@ export interface ManualCheckTraceDialogData {
             @if (run.setup.presetCombination) {
               <p><strong>Combination:</strong> {{ presetCombinationPreview }}</p>
             }
-            <p>Top {{ run.setup.listingLimit }} cheapest available listing(s) checked per product.</p>
-            <p>
-              Cooldown between checks:
-              @if (run.setup.cooldownMinutes === null || run.setup.cooldownSeconds === null) {
-                <span>server default</span>
-              } @else {
-                <span>{{ run.setup.cooldownMinutes }}m {{ run.setup.cooldownSeconds }}s</span>
-              }
-            </p>
-            <p>Price check: {{ formatPriceRange(run.setup.priceRange) }}</p>
-            <p>Steam data: {{ run.setup.bypassCache ? 'fresh fetch requested; cache bypassed' : '20-minute cache allowed' }}.</p>
+            @if (isAdmin) {
+              <p>Top {{ run.setup.listingLimit }} cheapest available listing(s) checked per product.</p>
+              <p>
+                Cooldown between checks:
+                @if (run.setup.cooldownMinutes === null || run.setup.cooldownSeconds === null) {
+                  <span>server default</span>
+                } @else {
+                  <span>{{ run.setup.cooldownMinutes }}m {{ run.setup.cooldownSeconds }}s</span>
+                }
+              </p>
+              <p>Price check: {{ formatPriceRange(run.setup.priceRange) }}</p>
+              <p>Steam data: {{ run.setup.bypassCache ? 'fresh fetch requested; cache bypassed' : '20-minute cache allowed' }}.</p>
+            }
             <p>{{ run.setup.products.length }} product(s) captured from {{ run.setup.gameUrlName || ('Source #' + run.setup.gameUrlId) }}.</p>
-            @if (setupExpression) {
+            @if (isAdmin && setupExpression) {
               <div class="manual-check-trace__expression">
                 <strong>Saved expression</strong>
                 <code>{{ setupExpressionPreview }}</code>
               </div>
             }
-            @if (!setupExpressionValid) {
+            @if (isAdmin && !setupExpressionValid) {
               <div class="manual-check-trace__callout">
                 Historical grouping is malformed or incomplete. Criteria are shown as a flat list so the trace remains readable.
               </div>
@@ -121,18 +124,18 @@ export interface ManualCheckTraceDialogData {
           <div class="manual-check-trace__panel">
             @if (run.results.productTraces.length === 0) {
               <div class="manual-check-trace__callout">
-                No parsed Steam API result was stored. The product request may have failed before parsing, or this run predates Steam result tracing.
+                No checked listings were saved for this run.
               </div>
               @for (match of run.results.matches; track match.productId) {
                 <article class="manual-check-trace__record">
                   <h3>{{ match.productName }}</h3>
-                  <p>{{ match.matchedAssets.length }} matched asset(s). Steam result trace unavailable.</p>
-                  <button mat-stroked-button type="button" (click)="openMatches(match)">Inspect all matches</button>
+                  <p>{{ match.matchedAssets.length }} matching listings</p>
+                  <button mat-stroked-button type="button" (click)="openMatches(match)">Listing Results</button>
                 </article>
               }
             } @else {
               <p class="manual-check-trace__muted">
-                Every attempted product keeps a duration trace. Parsed Steam results are available when the request reached that stage.
+                Open Listing Results to review the checked listings for a product.
               </p>
               <div class="manual-check-trace__result-filters" role="group" aria-label="Filter automated check results">
                 <button
@@ -177,7 +180,7 @@ export interface ManualCheckTraceDialogData {
                         <th>Matched assets</th>
                         <th>Cheapest price</th>
                         <th>Price check</th>
-                        <th>Duration</th>
+                        @if (isAdmin) { <th>Duration</th> }
                         <th>Actions</th>
                       </tr>
                     </thead>
@@ -185,8 +188,8 @@ export interface ManualCheckTraceDialogData {
                       @for (trace of filteredProductTraces(); track trace.productId) {
                         <tr>
                           <td>
-                            <strong>{{ trace.productName || ('Product #' + trace.productId) }}</strong><br />
-                            <small>Product #{{ trace.productId }}</small>
+                            <strong>{{ trace.productName || 'Unnamed product' }}</strong>
+                            @if (isAdmin) { <br /><small>Product #{{ trace.productId }}</small> }
                           </td>
                           <td>
                             <span
@@ -205,7 +208,7 @@ export interface ManualCheckTraceDialogData {
                               {{ priceRangeStatus(trace) }}
                             </span>
                           </td>
-                          <td>{{ formatDuration(trace.durationMilliseconds) }}</td>
+                          @if (isAdmin) { <td>{{ formatDuration(trace.durationMilliseconds) }}</td> }
                           <td>
                             @if (trace.steamApiResultJson || trace.fullUrl || trace.matchEvaluated) {
                               <div class="table-actions-cell">
@@ -220,10 +223,10 @@ export interface ManualCheckTraceDialogData {
                                 <mat-menu #steamResultActionsMenu="matMenu" xPosition="before" panelClass="table-actions-menu">
                                   @if (trace.matchEvaluated) {
                                     <button type="button" mat-menu-item (click)="openMatches(getMatch(trace.productId), trace)">
-                                      <span>Inspect checked listings</span>
+                                      <span>Listing Results</span>
                                     </button>
                                   }
-                                  @if (trace.steamApiResultJson) {
+                                  @if (isAdmin && trace.steamApiResultJson) {
                                     <button type="button" mat-menu-item (click)="openSteamResult(trace)">
                                       <span>View Steam API result</span>
                                     </button>
@@ -263,7 +266,7 @@ export interface ManualCheckTraceDialogData {
                 @for (failure of run.results.errors; track failure.productId) {
                   <article class="manual-check-trace__record manual-check-trace__record--error">
                     <div class="manual-check-trace__record-heading">
-                      <h3>{{ failure.productName || ('Product #' + failure.productId) }}</h3>
+                      <h3>{{ failure.productName || 'Unnamed product' }}</h3>
                       <div class="manual-check-trace__badges">
                         @if (failure.httpStatusCode) { <span>HTTP {{ failure.httpStatusCode }}</span> }
                         @if (failure.errorType) { <span>{{ failure.errorType }}</span> }
@@ -271,8 +274,10 @@ export interface ManualCheckTraceDialogData {
                     </div>
                     <p>{{ failure.error }}</p>
                     @if (failure.occurredAtUtc) { <small>{{ failure.occurredAtUtc | date:'medium' }}</small> }
-                    <small>Duration: {{ formatDuration(productDuration(run, failure.productId)) }}</small>
-                    <code>{{ failure.fullUrl }}</code>
+                    @if (isAdmin) {
+                      <small>Duration: {{ formatDuration(productDuration(run, failure.productId)) }}</small>
+                      <code>{{ failure.fullUrl }}</code>
+                    }
                   </article>
                 }
               </div>
@@ -332,6 +337,12 @@ export interface ManualCheckTraceDialogData {
   `],
 })
 export class ManualCheckTraceDialogComponent implements OnInit {
+  private readonly auth = inject(AuthService);
+
+  get isAdmin(): boolean {
+    return this.auth.getCurrentUser()?.isAdmin === true;
+  }
+
   readonly formatDuration = formatDuration;
   readonly data = inject<ManualCheckTraceDialogData>(MAT_DIALOG_DATA);
   readonly dialogRef = inject<MatDialogRef<ManualCheckTraceDialogComponent>>(MatDialogRef);
@@ -457,6 +468,9 @@ export class ManualCheckTraceDialogComponent implements OnInit {
   }
 
   openSteamResult(trace: ManualCheckProductTrace): void {
+    if (!this.isAdmin || !trace.steamApiResultJson) {
+      return;
+    }
     this.dialog.open(ManualCheckSteamResultDialogComponent, {
       width: '64rem',
       maxWidth: '96vw',
@@ -481,6 +495,7 @@ export class ManualCheckTraceDialogComponent implements OnInit {
       ?? null;
     const data: ManualCheckMatchesDialogData = {
       productName: match?.productName ?? resolvedTrace?.productName ?? 'Product result',
+      isAdmin: this.isAdmin,
       match,
       criteria: detail?.setup.criteria ?? [],
       trace: resolvedTrace,

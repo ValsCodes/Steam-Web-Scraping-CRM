@@ -27,11 +27,11 @@ Upload these 1280 × 800 PNGs in the suggested order below. Use the sentences as
 
 ### Single purpose
 
-Identify and display Team Fortress 2 Killstreak Sheens and Professional Killstreaker effects for individual Steam Community Market offers.
+Identify and display Team Fortress 2 Killstreak Sheens and Professional Killstreaker effects on individual Steam inventory items and Community Market offers.
 
 ### Site access justification
 
-The content script runs on steamcommunity.com Market home, search, active listings and TF2 item pages. It reads the item links, offer IDs and descriptions Steam loads for the visible items. It needs the main page context to match each image to Steam’s listing data. It adds badges and updates them when Steam replaces or reorders offers. No other websites or additional browser permissions are needed.
+The content script runs on steamcommunity.com Market home, search, active listings, TF2 item pages and profile inventory pages. It reads the item links, offer IDs and descriptions Steam loads for the visible items. It needs the main page context to match each image to Steam’s listing or inventory asset data. It adds badges and updates them when Steam replaces or reorders offers. No other websites or additional browser permissions are needed.
 
 ### Remote code
 
@@ -39,7 +39,7 @@ No. The extension packages all executable code, CSS and badge symbols locally. I
 
 ### Data handling
 
-The extension reads website content, including the user’s visible sell listings. It checks the current Market URL and uses pointer movement and scrolling to operate local tooltips. It does not record browsing history, transmit data, use analytics, or save user data persistently. It does not request passwords, cookies or authentication tokens.
+The extension reads website content, including the user’s visible TF2 inventory items and sell listings. It checks the current Market URL and uses pointer movement and scrolling to operate local tooltips. It does not record browsing history, transmit data, use analytics, or save user data persistently. It does not request passwords, cookies or authentication tokens.
 
 Review the dashboard’s current disclosure definitions for website content, browsing activity and user interactions. Describe local processing even though the extension sends no data off the device. Only the publisher can certify the final declarations.
 
@@ -48,7 +48,8 @@ Review the dashboard’s current disclosure definitions for website content, bro
 1. Set Steam item descriptions to English. Visit the [Professional Killstreak Rocket Launcher](https://steamcommunity.com/market/listings/440/Professional%20Killstreak%20Rocket%20Launcher) page in Chrome. Public offers can be inspected without signing in.
 2. Scroll down to the individual sell offers. On a listing with both attributes, hover over the colored dot and the adjacent symbol. Compare both labels with Steam’s item details. Switch between grid and list views.
 3. Visit the [Specialized Killstreak Blutsauger Kit Fabricator](https://steamcommunity.com/market/listings/440/Specialized%20Killstreak%20Blutsauger%20Kit%20Fabricator) page. Each verified recipe should show its output Sheen only.
-4. If an item has no sellers, try another English Professional Killstreak item. Search cards that combine offers may have no badges. No purchase, trade or listing creation is required. The optional My Active Sell Listings view requires an existing Steam session and relevant sell listings.
+4. Select Team Fortress 2 in a Steam profile inventory. Compare a badge with the selected item’s English description. Selecting the tile should still work.
+5. If an item has no sellers, try another English Professional Killstreak item. Search cards that combine offers may have no badges. No purchase, trade or listing creation is required. The optional My Active Sell Listings view requires an existing Steam session and relevant sell listings.
 
 ## Before submitting
 

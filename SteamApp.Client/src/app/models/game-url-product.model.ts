@@ -1,4 +1,10 @@
-export interface GameUrlProduct {
+export interface ProductRating {
+  communityAverage: number | null;
+  voteCount: number;
+  myScore: number | null;
+}
+
+export interface GameUrlProduct extends Partial<ProductRating> {
   productId: number;
   productName: string;
   gameUrlId: number;
@@ -8,6 +14,7 @@ export interface GameUrlProduct {
   fullUrl: string;
   tags: string[];
   isActive: boolean;
+  isFavorite?: boolean;
   rating: number | null;
   currentStock: number;
 }

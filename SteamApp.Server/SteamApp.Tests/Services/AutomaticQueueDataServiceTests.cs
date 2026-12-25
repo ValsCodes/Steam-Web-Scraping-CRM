@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Identity;
+using SteamApp.WebAPI.Security;
 using Wire = SteamApp.Contracts.Enums;
 using SteamApp.Infrastructure.Persistence.Repositories;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -521,11 +523,80 @@ public sealed class AutomaticQueueDataServiceTests
         });
     }
 
+    [Test]
+    public async Task RoleLoss_QueuedRunIsCanceledBeforeChildCreation()
+    {
+        using var database = TestDb.CreateSeededDatabase();
+        PrepareManualSource(database);
+        var manualChecks = new ManualCheckDataService(database.Factory);
+        var preset = await manualChecks.CreatePresetAsync(Preset("Queued"), CancellationToken.None);
+        var service = CreateService(database, manualChecks);
+        var definition = await service.CreateDefinitionAsync(
+            TestDb.TestUserId,
+            Definition("Queued", ManualBlock(preset.Id, [1])),
+            CancellationToken.None);
+        var run = await service.StartRunAsync(definition.Id, TestDb.TestUserId, CancellationToken.None);
+        database.Context.UserRoles.Remove(database.Context.UserRoles.Single());
+        await database.Context.SaveChangesAsync();
+
+        await service.ProcessActiveRunsAsync(CancellationToken.None);
+
+        var canceled = await service.GetRunAsync(run.Id, TestDb.TestUserId, CancellationToken.None);
+        Assert.That(canceled!.Status, Is.EqualTo(Wire.AutomaticQueueRunStatusEnum.Canceled));
+        Assert.That(database.Context.ManualCheckRuns, Is.Empty);
+    }
+
+    [TestCase(false, false)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    public async Task RoleLoss_ProcessingOrRecoveryCancelsQueueAndChild(bool paused, bool recover)
+    {
+        using var database = TestDb.CreateSeededDatabase();
+        PrepareManualSource(database);
+        var manualChecks = new ManualCheckDataService(database.Factory);
+        var preset = await manualChecks.CreatePresetAsync(Preset("Role loss"), CancellationToken.None);
+        var service = CreateService(database, manualChecks);
+        var definition = await service.CreateDefinitionAsync(
+            TestDb.TestUserId,
+            Definition("Role loss", ManualBlock(preset.Id, [1])),
+            CancellationToken.None);
+        var run = await service.StartRunAsync(definition.Id, TestDb.TestUserId, CancellationToken.None);
+        await service.ProcessActiveRunsAsync(CancellationToken.None);
+        var running = await service.GetRunAsync(run.Id, TestDb.TestUserId, CancellationToken.None);
+        var childId = running!.Blocks[0].ManualCheckRunId!.Value;
+        await manualChecks.MarkRunningAndGetRunAsync(childId, CancellationToken.None);
+        if (paused)
+        {
+            await service.RecoverInterruptedRunsAsync(CancellationToken.None);
+        }
+
+        database.Context.UserRoles.Remove(database.Context.UserRoles.Single());
+        await database.Context.SaveChangesAsync();
+        if (recover)
+        {
+            await service.RecoverInterruptedRunsAsync(CancellationToken.None);
+        }
+        else
+        {
+            await service.ProcessActiveRunsAsync(CancellationToken.None);
+        }
+
+        var canceled = await service.GetRunAsync(run.Id, TestDb.TestUserId, CancellationToken.None);
+        var child = await manualChecks.GetRunAsync(childId, CancellationToken.None);
+        Assert.That(canceled!.Status, Is.EqualTo(Wire.AutomaticQueueRunStatusEnum.Canceled));
+        Assert.That(child!.Status, Is.EqualTo(Wire.ManualCheckRunStatusEnum.Canceled));
+        Assert.That(await service.GetDefinitionAsync(definition.Id, TestDb.TestUserId, CancellationToken.None), Is.Not.Null);
+    }
+
     private static AutomaticQueueDataService CreateService(
         TestDatabase database,
         ManualCheckDataService manualChecks,
         TimeProvider? timeProvider = null)
     {
+        database.Context.Roles.Add(new IdentityRole { Id = "admin", Name = SecurityPolicies.AdminRole });
+        database.Context.UserRoles.Add(new IdentityUserRole<string> { UserId = TestDb.TestUserId, RoleId = "admin" });
+        database.Context.SaveChanges();
         return new AutomaticQueueDataService(
             database.Factory,
             manualChecks,

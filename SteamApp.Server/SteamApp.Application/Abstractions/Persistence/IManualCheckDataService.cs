@@ -7,6 +7,9 @@ namespace SteamApp.Application.Abstractions.Persistence;
 
 public interface IManualCheckDataService
 {
+    Task<List<ManualCheckCombinationDto>> GetCombinationsAsync(string userId, long gameId, CancellationToken cancellationToken);
+    Task<ManualCheckCombinationDto> SaveCombinationAsync(string userId, ManualCheckCombinationDto input, CancellationToken cancellationToken);
+    Task<List<long>> GetFavoriteProductIdsAsync(string userId, long gameUrlId, CancellationToken cancellationToken);
     Task<IReadOnlyList<ManualCheckConditionOperatorDto>> GetConditionOperatorsAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<ManualCheckPresetDto>> GetPresetsAsync(long? gameId, CancellationToken cancellationToken);
     Task<IReadOnlyList<ManualCheckPresetDto>> GetPresetsAsync(string userId, long? gameId, CancellationToken cancellationToken);
@@ -40,12 +43,12 @@ public interface IManualCheckDataService
     Task<ManualCheckRunSummaryDto> CreateRunFromSetupAsync(
         ManualCheckSetupDto setup,
         CancellationToken cancellationToken);
-    Task<ManualCheckRunSummaryDto> RerunAsync(long runId, CancellationToken cancellationToken);
+    Task<ManualCheckRunSummaryDto> RerunAsync(long runId, bool isAdmin, CancellationToken cancellationToken);
     Task<ManualCheckRunDetailDto> PauseAsync(
         long runId,
         CancellationToken cancellationToken,
         AutomationPauseReasonEnum reason = AutomationPauseReasonEnum.UserRequested);
-    Task<ManualCheckRunSummaryDto> ContinueAsync(long runId, CancellationToken cancellationToken);
+    Task<ManualCheckRunSummaryDto> ContinueAsync(long runId, bool isAdmin, CancellationToken cancellationToken);
     Task<ManualCheckRunDetailDto> UpdateListingLimitAsync(long runId, int listingLimit, CancellationToken cancellationToken);
     Task<ManualCheckRunDetailDto> CancelAsync(long runId, CancellationToken cancellationToken);
     Task<IReadOnlyList<ManualCheckRunSummaryDto>> GetRunsAsync(long? gameId, int take, CancellationToken cancellationToken);

@@ -497,6 +497,27 @@ public sealed class ManualCheckDataService(
         }, cancellationToken);
     }
 
+    public async Task<List<long>> GetFavoriteProductIdsAsync(
+        string userId, long gameUrlId, CancellationToken cancellationToken)
+    {
+        await using var db = dbContextFactory.CreateDbContext();
+        var ids = await EligibleFavorites(db, userId, gameUrlId).OrderBy(id => id).ToListAsync(cancellationToken);
+        if (ids.Count == 0)
+        {
+            throw RequestError(StatusCodes.Status400BadRequest, "No active favorites are linked to this Game URL.");
+        }
+        return ids;
+    }
+
+    private static IQueryable<long> EligibleFavorites(ApplicationDbContext db, string userId, long gameUrlId)
+    {
+        return db.GameUrlsProducts.Where(x =>
+            x.GameUrlId == gameUrlId && x.GameUrl.IsActive && x.GameUrl.UserId == null &&
+            x.Product.IsActive && x.Product.UserId == null && x.Product.Game.UserId == null &&
+            x.Product.GameId == x.GameUrl.GameId && x.Product.Favorites.Any(f => f.UserId == userId))
+            .Select(x => x.ProductId);
+    }
+
     public async Task<ManualCheckRunSummaryDto> CreateRunAsync(
         string userId,
         long gameUrlId,
@@ -522,6 +543,7 @@ public sealed class ManualCheckDataService(
 
     public async Task<ManualCheckRunSummaryDto> RerunAsync(
         long runId,
+        bool isAdmin,
         CancellationToken cancellationToken)
     {
         await using var db = dbContextFactory.CreateDbContext();
@@ -531,28 +553,23 @@ public sealed class ManualCheckDataService(
             ?? throw RequestError(StatusCodes.Status404NotFound, "Run was not found.");
 
         var setup = DeserializeSetup(original.SetupJson);
+        await EnsureSnapshotAccessAsync(db, setup, isAdmin, continuing: false, cancellationToken);
         var presetId = original.ManualCheckPresetId;
         if (presetId.HasValue && !await db.ManualCheckPresets.AnyAsync(x => x.Id == presetId.Value, cancellationToken))
         {
             presetId = null;
         }
 
-        return await CreateRunInternalAsync(
-            db,
-            original.UserId,
-            original.GameUrlId,
-            presetId,
-            original.PresetName,
-            original.GameId,
-            setup.ListingLimit,
-            setup.PriceRange,
-            setup.CooldownMinutes,
-            setup.CooldownSeconds,
-            false,
-            setup.RequestedProductIds,
-            NormalizeCriteria(setup.Criteria),
-            setup.PresetCombination,
-            cancellationToken);
+        var productIds = setup.FavoritesOnly
+            ? await GetFavoriteProductIdsAsync(original.UserId, original.GameUrlId, cancellationToken)
+            : setup.RequestedProductIds;
+        var refreshed = await PrepareRunSetupInternalAsync(
+            db, original.UserId, original.GameUrlId, presetId, original.PresetName, original.GameId,
+            setup.ListingLimit, setup.PriceRange, setup.CooldownMinutes, setup.CooldownSeconds,
+            false, productIds, NormalizeCriteria(setup.Criteria), setup.PresetCombination, cancellationToken);
+        refreshed.OriginalPresetListingLimit = setup.OriginalPresetListingLimit;
+        refreshed.FavoritesOnly = setup.FavoritesOnly;
+        return await CreateRunRowAsync(db, refreshed, cancellationToken);
     }
 
     public async Task<ManualCheckSetupDto> PrepareRunSetupAsync(
@@ -770,8 +787,43 @@ public sealed class ManualCheckDataService(
         return ToRunDetail(row);
     }
 
+    private static async Task EnsureSnapshotAccessAsync(
+        ApplicationDbContext db,
+        ManualCheckSetupDto setup,
+        bool isAdmin,
+        bool continuing,
+        CancellationToken cancellationToken)
+    {
+        if (isAdmin)
+        {
+            return;
+        }
+
+        // A rerun always disables bypass. Continuing reuses the saved setup unchanged.
+        var combination = setup.PresetCombination;
+        var allowedLimit = combination is null ? setup.OriginalPresetListingLimit : ManualCheckDefaults.ListingLimit;
+        if (setup.PresetId.HasValue && combination is null && !allowedLimit.HasValue)
+        {
+            // Older checks lack an immutable baseline. Only trust a matching, accessible preset.
+            allowedLimit = await db.ManualCheckPresets.AsNoTracking()
+                .Where(x => x.Id == setup.PresetId && x.GameId == setup.GameId &&
+                    (x.UserId == null || x.UserId == setup.UserId))
+                .Select(x => (int?)x.ListingLimit)
+                .SingleOrDefaultAsync(cancellationToken);
+        }
+
+        if ((!setup.PresetId.HasValue && combination is null) || setup.ListingLimit != allowedLimit ||
+            (continuing && setup.BypassCache) ||
+            (combination is not null && (setup.PriceRange is not null ||
+                setup.CooldownMinutes.HasValue || setup.CooldownSeconds.HasValue)))
+        {
+            throw RequestError(StatusCodes.Status403Forbidden, "Start a new check using existing presets without overrides.");
+        }
+    }
+
     public async Task<ManualCheckRunSummaryDto> ContinueAsync(
         long runId,
+        bool isAdmin,
         CancellationToken cancellationToken)
     {
         await using var db = dbContextFactory.CreateDbContext();
@@ -788,6 +840,7 @@ public sealed class ManualCheckDataService(
                     $"Run #{runId} is {inMemoryRow.Status} and cannot be continued.");
             }
 
+            await EnsureSnapshotAccessAsync(db, DeserializeSetup(inMemoryRow.SetupJson), isAdmin, continuing: true, cancellationToken);
             inMemoryRow.AccumulatedPausedMilliseconds += GetCurrentPauseMilliseconds(inMemoryRow, now);
             inMemoryRow.PausedAtUtc = null;
             inMemoryRow.Status = ManualCheckRunStatusEnum.Queued;
@@ -799,13 +852,15 @@ public sealed class ManualCheckDataService(
         var pausedRow = await db.ManualCheckRuns.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == runId, cancellationToken)
             ?? throw RequestError(StatusCodes.Status404NotFound, "Run was not found.");
+        await EnsureSnapshotAccessAsync(db, DeserializeSetup(pausedRow.SetupJson), isAdmin, continuing: true, cancellationToken);
         var accumulatedPausedMilliseconds = pausedRow.AccumulatedPausedMilliseconds +
             GetCurrentPauseMilliseconds(pausedRow, now);
         var updated = await db.ManualCheckRuns
             .Where(x =>
                 x.Id == runId &&
                 x.Status == ManualCheckRunStatusEnum.Paused &&
-                x.PausedAtUtc == pausedRow.PausedAtUtc)
+                x.PausedAtUtc == pausedRow.PausedAtUtc &&
+                x.SetupJson == pausedRow.SetupJson)
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(x => x.Status, ManualCheckRunStatusEnum.Queued)
@@ -1112,6 +1167,19 @@ public sealed class ManualCheckDataService(
         if (row is null || row.Status != ManualCheckRunStatusEnum.Queued)
         {
             return null;
+        }
+
+        if (row.StartedAtUtc is null)
+        {
+            var setup = DeserializeSetup(row.SetupJson);
+            if (setup.FavoritesOnly)
+            {
+                var eligible = await EligibleFavorites(db, row.UserId, row.GameUrlId).ToHashSetAsync(cancellationToken);
+                setup.Products.RemoveAll(product => !eligible.Contains(product.ProductId));
+                setup.RequestedProductIds = setup.Products.Select(product => product.ProductId).ToList();
+                row.TotalProducts = setup.Products.Count;
+                row.SetupJson = JsonConvert.SerializeObject(setup, ContractJsonResolver.PersistenceSettings);
+            }
         }
 
         row.Status = ManualCheckRunStatusEnum.Running;
@@ -1431,42 +1499,6 @@ public sealed class ManualCheckDataService(
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    private async Task<ManualCheckRunSummaryDto> CreateRunInternalAsync(
-        ApplicationDbContext db,
-        string userId,
-        long gameUrlId,
-        long? presetId,
-        string presetName,
-        long presetGameId,
-        int listingLimit,
-        ManualCheckPriceRangeDto? priceRange,
-        int? cooldownMinutes,
-        int? cooldownSeconds,
-        bool bypassCache,
-        IReadOnlyList<long>? requestedProductIds,
-        List<ManualCheckCriterionDto> criteria,
-        ManualCheckPresetCombinationDto? presetCombination,
-        CancellationToken cancellationToken)
-    {
-        var setup = await PrepareRunSetupInternalAsync(
-            db,
-            userId,
-            gameUrlId,
-            presetId,
-            presetName,
-            presetGameId,
-            listingLimit,
-            priceRange,
-            cooldownMinutes,
-            cooldownSeconds,
-            bypassCache,
-            requestedProductIds,
-            criteria,
-            presetCombination,
-            cancellationToken);
-        return await CreateRunRowAsync(db, setup, cancellationToken);
-    }
-
     private static async Task<ManualCheckSetupDto> PrepareRunSetupInternalAsync(
         ApplicationDbContext db,
         string? userId,
@@ -1599,6 +1631,7 @@ public sealed class ManualCheckDataService(
             GameUrlId = gameUrl.Id,
             GameUrlName = gameUrl.Name,
             ListingLimit = NormalizeListingLimit(listingLimit),
+            OriginalPresetListingLimit = presetId.HasValue ? listingLimit : null,
             PriceRange = normalizedPriceRange,
             CooldownMinutes = cooldown.Minutes,
             CooldownSeconds = cooldown.Seconds,
@@ -1816,22 +1849,61 @@ public sealed class ManualCheckDataService(
         return normalized;
     }
 
-    private static async Task<ResolvedPresetCombination> ResolvePresetCombinationAsync(
-        ApplicationDbContext db,
-        string userId,
-        long gameUrlId,
-        ManualCheckPresetCombinationWriteDto combination,
-        CancellationToken cancellationToken)
+    public async Task<List<ManualCheckCombinationDto>> GetCombinationsAsync(
+        string userId, long gameId, CancellationToken cancellationToken)
     {
-        var terms = combination.Terms ?? [];
-        if (terms.Count is < 2 or > MaxCombinationPresets)
+        await using var db = dbContextFactory.CreateDbContext();
+        var saved = await db.ManualCheckCombinations.AsNoTracking()
+            .Where(x => x.UserId == userId && x.GameId == gameId)
+            .OrderBy(x => x.Name)
+            .ToListAsync(cancellationToken);
+        return saved.Select(x => new ManualCheckCombinationDto
+        {
+            GameId = x.GameId,
+            Name = x.Name,
+            Terms = JsonConvert.DeserializeObject<List<ManualCheckPresetCombinationTermWriteDto>>(x.TermsJson) ?? []
+        }).ToList();
+    }
+
+    public async Task<ManualCheckCombinationDto> SaveCombinationAsync(
+        string userId, ManualCheckCombinationDto input, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(input.Name) || input.Name.Trim().Length > 80)
+        {
+            throw RequestError(StatusCodes.Status400BadRequest, "Enter a combination name of up to 80 characters.");
+        }
+
+        ValidateCombinationTerms(input.Terms);
+        var ids = input.Terms.Select(x => x.PresetId).ToList();
+        await using var db = dbContextFactory.CreateDbContext();
+        var available = await db.ManualCheckPresets.AsNoTracking()
+            .Where(x => x.GameId == input.GameId && (x.UserId == null || x.UserId == userId) && ids.Contains(x.Id))
+            .Select(x => x.Id)
+            .ToListAsync(cancellationToken);
+        EnsureAvailablePresets(ids, available);
+
+        input.Name = input.Name.Trim();
+        db.ManualCheckCombinations.Add(new ManualCheckCombination
+        {
+            UserId = userId,
+            GameId = input.GameId,
+            Name = input.Name,
+            TermsJson = JsonConvert.SerializeObject(input.Terms)
+        });
+        await db.SaveChangesAsync(cancellationToken);
+        return input;
+    }
+
+    private static void ValidateCombinationTerms(List<ManualCheckPresetCombinationTermWriteDto> terms)
+    {
+        if (terms is null || terms.Count is < 2 or > MaxCombinationPresets)
         {
             throw RequestError(
                 StatusCodes.Status400BadRequest,
                 $"A preset combination must contain between 2 and {MaxCombinationPresets} presets.");
         }
 
-        if (terms.Any(x => x.PresetId <= 0) || terms.Select(x => x.PresetId).Distinct().Count() != terms.Count)
+        if (terms.Any(x => x is null || x.PresetId <= 0) || terms.Select(x => x.PresetId).Distinct().Count() != terms.Count)
         {
             throw RequestError(StatusCodes.Status400BadRequest, "Preset combinations require unique, valid preset IDs.");
         }
@@ -1844,6 +1916,26 @@ public sealed class ManualCheckDataService(
                 StatusCodes.Status400BadRequest,
                 "The first combined preset cannot have an operator and every later preset requires AND or OR.");
         }
+    }
+
+    private static void EnsureAvailablePresets(List<long> requested, IEnumerable<long> available)
+    {
+        var missing = requested.Except(available).ToList();
+        if (missing.Count > 0)
+        {
+            throw RequestError(StatusCodes.Status404NotFound, $"Unavailable preset(s): {string.Join(", ", missing)}. Replace or remove them.");
+        }
+    }
+
+    private static async Task<ResolvedPresetCombination> ResolvePresetCombinationAsync(
+        ApplicationDbContext db,
+        string userId,
+        long gameUrlId,
+        ManualCheckPresetCombinationWriteDto combination,
+        CancellationToken cancellationToken)
+    {
+        var terms = combination.Terms;
+        ValidateCombinationTerms(terms);
 
         var listingLimit = NormalizeListingLimit(combination.ListingLimit);
         var priceRange = NormalizePriceRange(combination.PriceRange);
@@ -1857,10 +1949,7 @@ public sealed class ManualCheckDataService(
             .Where(x => presetIds.Contains(x.Id) && (x.UserId == null || x.UserId == userId))
             .ToListAsync(cancellationToken);
 
-        if (presets.Count != presetIds.Count)
-        {
-            throw RequestError(StatusCodes.Status404NotFound, "One or more presets were not found.");
-        }
+        EnsureAvailablePresets(presetIds, presets.Select(x => x.Id));
         var presetsById = presets.ToDictionary(x => x.Id);
         var orderedPresets = presetIds.Select(x => presetsById[x]).ToList();
         var gameId = orderedPresets[0].GameId;
@@ -2207,6 +2296,12 @@ public sealed class ManualCheckDataService(
     {
         var jsonObject = JObject.Parse(json);
         var setup = jsonObject.ToObject<ManualCheckSetupDto>() ?? new ManualCheckSetupDto();
+        if (setup.PresetId.HasValue && jsonObject.GetValue(nameof(ManualCheckSetupDto.ListingLimit), StringComparison.OrdinalIgnoreCase) is null)
+        {
+            // Before listing limits were configurable, every preset ran with the fixed default.
+            setup.OriginalPresetListingLimit = ManualCheckDefaults.ListingLimit;
+        }
+
         if (setup.Criteria.Count == 0)
         {
             return setup;

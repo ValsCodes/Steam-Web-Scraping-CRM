@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { GameUrlProductService } from '../../services';
 import {
@@ -33,6 +33,7 @@ describe('AdvancedStockDialogComponent', () => {
           productId: 4,
           gameUrlId: 7,
           productName: 'Rocket Launcher',
+          gameUrlName: 'Community Market',
           currentStock: 3,
         } satisfies AdvancedStockDialogData },
         { provide: MatDialogRef, useValue: dialogRef },
@@ -46,7 +47,24 @@ describe('AdvancedStockDialogComponent', () => {
   });
 
   it('loads the first history page on open', () => {
+    const content = fixture.nativeElement.textContent;
+    expect(content).toContain('My Inventory');
+    expect(content).toContain('Community Market');
+    expect(content).toContain('Rocket Launcher');
+    expect(content).toContain('Changes here affect only your inventory for this product and Game URL.');
+    expect(content).toContain('No inventory changes yet.');
     expect(service.getCurrentStockHistory).toHaveBeenCalledOnceWith(4, 7, 1, 25);
+  });
+
+  it('shows only the error when the first history request fails', () => {
+    service.getCurrentStockHistory.and.returnValue(throwError(() => new Error('Offline')));
+    const failed = TestBed.createComponent(AdvancedStockDialogComponent);
+    failed.detectChanges();
+
+    const content = failed.nativeElement.textContent;
+    expect(content).toContain('Unable to load transaction history.');
+    expect(content).not.toContain('No inventory changes yet.');
+    expect(content).not.toContain('0 changes');
   });
 
   it('assigns a signed integer and refreshes history', () => {

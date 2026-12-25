@@ -36,9 +36,11 @@ if errorlevel 1 (
     exit /b 1
 )
 
-where sqlcmd.exe >nul 2>&1
-if errorlevel 1 (
-    echo ERROR: sqlcmd.exe was not found on PATH.
+set "SQLCMD_EXE="
+for %%I in (sqlcmd.exe) do set "SQLCMD_EXE=%%~$PATH:I"
+if not defined SQLCMD_EXE if exist "%ProgramFiles%\SqlCmd\sqlcmd.exe" set "SQLCMD_EXE=%ProgramFiles%\SqlCmd\sqlcmd.exe"
+if not defined SQLCMD_EXE (
+    echo ERROR: sqlcmd.exe was not found on PATH or in "%ProgramFiles%\SqlCmd".
     echo Install the SQL Server command-line utilities, then run this launcher again.
     pause
     exit /b 1
@@ -46,7 +48,7 @@ if errorlevel 1 (
 
 sqllocaldb.exe info MSSQLLocalDB >nul 2>&1
 if errorlevel 1 (
-    echo ERROR: The MSSQLLocalDB instance is not installed.
+    echo ERROR: Unable to inspect MSSQLLocalDB. Run sqllocaldb info MSSQLLocalDB for details.
     pause
     exit /b 1
 )
@@ -79,11 +81,25 @@ set "Database__EnsureIdentitySchemaOnStartup=true"
 set "API_URL=https://localhost:7443/swagger/index.html"
 set "CLIENT_URL=https://localhost:%CLIENT_PORT%/"
 
-sqllocaldb.exe start MSSQLLocalDB >nul 2>&1
-
-sqlcmd.exe -S "(localdb)\MSSQLLocalDB" -E -b -Q "IF DB_ID(N'%LOCAL_DB_NAME%') IS NULL THROW 50000, 'The existing SteamApp LocalDB database was not found.', 1;" >nul 2>&1
+sqllocaldb.exe start MSSQLLocalDB >nul
 if errorlevel 1 (
-    echo ERROR: The existing LocalDB database "%LOCAL_DB_NAME%" was not found.
+    echo ERROR: Could not start MSSQLLocalDB.
+    pause
+    exit /b 1
+)
+
+rem Go sqlcmd needs the running LocalDB instance's named pipe.
+set "LOCAL_DB_PIPE="
+for /f "tokens=3 delims=:" %%P in ('sqllocaldb.exe info MSSQLLocalDB ^| findstr /i /l "np:"') do set "LOCAL_DB_PIPE=%%P"
+if not defined LOCAL_DB_PIPE (
+    echo ERROR: Could not find the MSSQLLocalDB named pipe.
+    pause
+    exit /b 1
+)
+
+"%SQLCMD_EXE%" -S "np:%LOCAL_DB_PIPE%" -d master -E -b -Q "IF DB_ID(N'%LOCAL_DB_NAME%') IS NULL THROW 50000, 'The existing SteamApp LocalDB database was not found.', 1;"
+if errorlevel 1 (
+    echo ERROR: Could not verify the existing LocalDB database "%LOCAL_DB_NAME%".
     echo This launcher will not create a replacement database.
     pause
     exit /b 1

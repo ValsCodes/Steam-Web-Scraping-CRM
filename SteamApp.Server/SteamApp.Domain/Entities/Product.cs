@@ -22,5 +22,8 @@ public sealed class Product
 
     public ICollection<ProductTags> ProductTags { get; set; } = [];
 
+    public ICollection<ProductVote> Votes { get; set; } = [];
+    public ICollection<ProductFavorite> Favorites { get; set; } = [];
+
     public ICollection<WatchList> WatchLists { get; set; } = [];
 }

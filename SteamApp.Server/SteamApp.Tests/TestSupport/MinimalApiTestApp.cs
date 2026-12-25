@@ -78,6 +78,12 @@ public sealed class MinimalApiTestApp : IAsyncDisposable
                     SecurityPolicies.InternalScope);
             });
 
+            opts.AddPolicy(SecurityPolicies.UserSession, policy =>
+            {
+                policy.RequireAuthenticatedUser();
+                policy.RequireClaim("scope", SecurityPolicies.UserScope);
+            });
+
             opts.AddPolicy(SecurityPolicies.AdminOnly, policy =>
             {
                 policy.RequireAuthenticatedUser();

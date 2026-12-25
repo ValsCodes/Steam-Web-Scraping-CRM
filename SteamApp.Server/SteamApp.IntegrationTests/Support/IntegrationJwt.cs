@@ -18,7 +18,8 @@ public static class IntegrationJwt
         DateTime? expiresUtc = null,
         DateTime? authenticationTimeUtc = null,
         bool includeAuthenticationTime = true,
-        bool includeSessionStamp = true)
+        bool includeSessionStamp = true,
+        string? regularUserId = null)
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(Key));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
@@ -26,11 +27,11 @@ public static class IntegrationJwt
 
         var claims = new List<Claim>
         {
-            new Claim(JwtRegisteredClaimNames.Sub, IntegrationSeed.UserId),
+            new Claim(JwtRegisteredClaimNames.Sub, regularUserId ?? IntegrationSeed.UserId),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
-            new Claim(ClaimTypes.NameIdentifier, IntegrationSeed.UserId),
+            new Claim(ClaimTypes.NameIdentifier, regularUserId ?? IntegrationSeed.UserId),
             new Claim(ClaimTypes.Name, "Integration User"),
-            new Claim(ClaimTypes.Role, SecurityPolicies.AdminRole),
+            new Claim(ClaimTypes.Role, regularUserId is null ? SecurityPolicies.AdminRole : SecurityPolicies.UserRole),
             new Claim("scope", scope)
         };
 

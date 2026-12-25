@@ -1,15 +1,20 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
+import { BehaviorSubject } from 'rxjs';
+import { AuthService } from '../../services/auth/auth.service';
 import { HomePage } from './home-page';
 
 describe('HomePage', () => {
   let fixture: ComponentFixture<HomePage>;
 
+  const user = new BehaviorSubject({ isAdmin: true });
+
   beforeEach(async () => {
+    user.next({ isAdmin: true });
     await TestBed.configureTestingModule({
       imports: [HomePage],
-      providers: [provideRouter([])],
+      providers: [provideRouter([]), { provide: AuthService, useValue: { currentUser$: user } }],
     }).compileComponents();
 
     fixture = TestBed.createComponent(HomePage);
@@ -26,6 +31,13 @@ describe('HomePage', () => {
     expect(text).toContain('preset combinations');
     expect(text).not.toContain('Web Scraper');
     expect(text).not.toContain('Pixels');
+  });
+
+  it('hides all queue links when the user loses admin access', () => {
+    user.next({ isAdmin: false });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('a[href="/automatic-queue"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('a[href="/manual-checks"]')).toBeTruthy();
   });
 
   it('links the hero to active manual-check and queue routes', () => {

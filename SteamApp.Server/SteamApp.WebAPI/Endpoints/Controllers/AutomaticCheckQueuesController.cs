@@ -11,7 +11,7 @@ namespace SteamApp.WebAPI.Endpoints.Controllers;
 
 [ApiController]
 [Route("api/automatic-check-queues")]
-[Authorize(Policy = SecurityPolicies.ApiUser)]
+[Authorize(Policy = SecurityPolicies.AdminOnly)]
 [EnableRateLimiting(SecurityPolicies.ApiRateLimit)]
 public sealed class AutomaticCheckQueuesController(
     IAutomaticQueueDataService dataService,

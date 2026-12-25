@@ -43,6 +43,7 @@ import {
   GameService,
   GameUrlProductService,
   GameUrlService,
+  AuthService,
   AutomationService,
   ManualCheckService,
   ScrapingModeService,
@@ -75,7 +76,6 @@ import {
   ManualCheckTraceView,
 } from './manual-check-trace-dialog.component';
 import { ManualCheckSteamResultDialogComponent } from './manual-check-steam-result-dialog.component';
-import { ManualCheckMatchTreeComponent } from './manual-check-match-tree.component';
 import {
   ManualCheckMatchesDialogComponent,
   ManualCheckMatchesDialogData,
@@ -112,7 +112,6 @@ type AutomatedOutcomeFilter = 'All' | 'Matched' | 'Failed' | 'Pending' | 'No mat
     MatIconModule,
     MatMenuModule,
     ExternalLinkDirective,
-    ManualCheckMatchTreeComponent,
 ],
   templateUrl: './manual-mode-v2.html',
   styleUrl: './manual-mode-v2.scss',
@@ -167,6 +166,11 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   automatedCheckError = '';
   productRelationError = '';
   readonly selectedProductIds = new Set<number>();
+  favoritesOnly = false;
+  savingFavorites = false;
+  favoriteError = '';
+  ratingError = '';
+  savingRatingId: number | null = null;
   readonly removedProductIds = new Set<number>();
   readonly productRelationUpdatingIds = new Set<number>();
   private productSelectionAnchor: number | null = null;
@@ -258,7 +262,12 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     private readonly cdr: ChangeDetectorRef,
     private readonly externalLinkDisclosure: ExternalLinkDisclosureService,
     readonly automationService: AutomationService,
+    private readonly auth: AuthService,
   ) {}
+
+  get isAdmin(): boolean {
+    return this.auth.getCurrentUser()?.isAdmin === true;
+  }
 
   get automationUsageText(): string {
     const usage = this.automationService.usage();
@@ -434,6 +443,76 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     this.loadProductsGrid(this.selectedGameUrl.id);
   }
 
+  get eligibleFavorites(): GameUrlProduct[] {
+    return this.products.filter((row) => row.gameUrlId === this.selectedGameUrl?.id &&
+      row.isActive && row.isFavorite && !this.isProductRemoved(row.productId));
+  }
+
+  toggleFavoritesFilter(): void {
+    this.favoritesOnly = !this.favoritesOnly;
+    this.loadFilteredProducts();
+  }
+
+  openFavorites(): void {
+    this.openTrustedUrls(this.eligibleFavorites.map((row) => this.getProductListingUrl(row)));
+  }
+
+  saveRating(product: GameUrlProduct, score: number): void {
+    if (this.savingRatingId !== null || !product.isActive || this.isProductRemoved(product.productId)) {
+      return;
+    }
+    this.ratingError = '';
+    this.savingRatingId = product.productId;
+    this.gameUrlProductService.setRating(product.productId, score).pipe(
+      takeUntil(this.destroy$),
+      finalize(() => {
+        this.savingRatingId = null;
+        this.cdr.markForCheck();
+      }),
+    ).subscribe({
+      next: (summary) => {
+        this.products = this.products.map((row) =>
+          row.productId === product.productId ? { ...row, ...summary } : row);
+        this.loadFilteredProducts();
+      },
+      error: (error) => {
+        this.ratingError = this.getRequestError(error, 'Unable to save your rating. Try again.');
+      },
+    });
+  }
+
+  saveFavorites(isFavorite: boolean, product?: GameUrlProduct): void {
+    const gameUrlId = this.selectedGameUrl?.id;
+    if (gameUrlId === undefined || this.savingFavorites) {
+      return;
+    }
+    const rows = product ? [product] : this.products.filter((row) => this.selectedProductIds.has(row.productId));
+    const ids = rows.filter((row) => row.gameUrlId === gameUrlId && row.isActive &&
+      !this.isProductRemoved(row.productId) && !!row.isFavorite !== isFavorite).map((row) => row.productId);
+    if (ids.length === 0) {
+      return;
+    }
+
+    this.favoriteError = '';
+    this.savingFavorites = true;
+    this.gameUrlProductService.setFavorites(gameUrlId, ids, isFavorite).pipe(
+      takeUntil(this.destroy$),
+      finalize(() => {
+        this.savingFavorites = false;
+        this.cdr.markForCheck();
+      }),
+    ).subscribe({
+      next: () => {
+        const updated = new Set(ids);
+        this.products = this.products.map((row) => updated.has(row.productId) ? { ...row, isFavorite } : row);
+        this.loadFilteredProducts();
+      },
+      error: (error) => {
+        this.favoriteError = this.getRequestError(error, 'Unable to save favorites. Reload products and try again.');
+      },
+    });
+  }
+
   automatedCheckButtonClicked(): void {
     this.openAutomatedCheckSetup(null);
   }
@@ -456,7 +535,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   incrementCurrentStock(product: GameUrlProduct): void {
     if (this.isStockUpdating(product.productId)) { return; }
     this.updateProductStock(
-      product.productId,
+      product,
       this.gameUrlProductService.incrementCurrentStock(product.productId, product.gameUrlId),
     );
   }
@@ -464,7 +543,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   decrementCurrentStock(product: GameUrlProduct): void {
     if (this.isStockUpdating(product.productId)) { return; }
     this.updateProductStock(
-      product.productId,
+      product,
       this.gameUrlProductService.decrementCurrentStock(product.productId, product.gameUrlId),
     );
   }
@@ -474,6 +553,9 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   }
 
   openProductEditor(product: GameUrlProduct): void {
+    if (!this.isAdmin) {
+      return;
+    }
     this.dialog.open<EditProductDialogComponent, number, EditedProduct>(EditProductDialogComponent, {
       data: product.productId,
       width: '28rem',
@@ -518,6 +600,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
 
   openAdvancedStock(product: GameUrlProduct): void {
     const data: AdvancedStockDialogData = {
+      gameUrlName: product.gameUrlName || `Game URL #${product.gameUrlId}`,
       productId: product.productId,
       gameUrlId: product.gameUrlId,
       productName: product.productName,
@@ -525,10 +608,10 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     };
     this.dialog.open<AdvancedStockDialogComponent, AdvancedStockDialogData, number>(
       AdvancedStockDialogComponent,
-      { data, width: 'min(38rem, 96vw)', maxWidth: '96vw', maxHeight: '92vh' },
+      { data, width: 'min(38rem, 96vw)', maxWidth: '96vw', maxHeight: '92dvh', disableClose: true },
     ).afterClosed().pipe(takeUntil(this.destroy$)).subscribe((currentStock) => {
       if (currentStock !== undefined) {
-        this.applyCurrentStock(product.productId, currentStock);
+        this.applyCurrentStock(product, currentStock);
       }
     });
   }
@@ -553,6 +636,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
       gameUrlName: source.name ?? `Game URL #${source.id}`,
       gameUrls: this.gameUrlsAll.filter((x) => x.gameId === gameId),
       preselectedPresetId: this.lastPresetByGameUrl.get(source.id),
+      runSelection: productIds,
     };
 
     this.dialog.open<ManualCheckSetupDialogComponent, ManualCheckSetupDialogData, ManualCheckSetupDialogResult>(
@@ -578,8 +662,9 @@ export class ManualModeV2 implements OnInit, OnDestroy {
         result.presetId,
         result.presetCombination ?? null,
         result.bypassCache,
-        productIds,
+        result.productIds === undefined ? productIds : result.productIds,
         result.privateTemplate,
+        result.favoritesOnly,
       );
     });
   }
@@ -639,6 +724,9 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   }
 
   getAutomatedSteamApiResult(productId: number): ManualCheckProductTrace | null {
+    if (!this.isAdmin) {
+      return null;
+    }
     const trace = this.automatedProductTraces.get(productId);
     return trace?.steamApiResultJson ? trace : null;
   }
@@ -649,18 +737,19 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   }
 
   canInspectAutomatedListings(productId: number): boolean {
-    return this.automatedProductTraces.get(productId)?.matchEvaluated === true;
+    return this.automatedProductTraces.get(productId)?.matchEvaluated === true || !!this.getAutomatedMatch(productId);
   }
 
   openAutomatedMatches(productId: number): void {
     const match = this.getAutomatedMatch(productId);
     const trace = this.automatedProductTraces.get(productId) ?? null;
-    if (!trace?.matchEvaluated) {
+    if (!trace?.matchEvaluated && !match) {
       return;
     }
 
     const data: ManualCheckMatchesDialogData = {
-      productName: trace.productName,
+      productName: trace?.productName || match?.productName || 'Product result',
+      isAdmin: this.isAdmin,
       match,
       criteria: this.automatedRun?.setup.criteria ?? [],
       trace,
@@ -775,6 +864,9 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   }
 
   toggleGameUrlProduct(product: GameUrlProduct): void {
+    if (!this.isAdmin) {
+      return;
+    }
     const gameUrlId = this.selectedGameUrl?.id;
     if (gameUrlId !== product.gameUrlId || this.isProductRelationUpdating(product.productId)) {
       return;
@@ -823,6 +915,9 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   }
 
   removeSelectedProductsFromGameUrl(): void {
+    if (!this.isAdmin) {
+      return;
+    }
     const gameUrlId = this.selectedGameUrl?.id;
     if (gameUrlId === undefined || this.productRelationUpdatingIds.size > 0) {
       return;
@@ -932,12 +1027,14 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   }
 
   setAutomatedListingLimitDraft(value: number | null): void {
+    if (!this.isAdmin) return;
     this.automatedListingLimitDraft = value;
     this.automatedListingLimitDirty = value !== this.automatedRun?.setup.listingLimit;
     this.automatedCheckError = '';
   }
 
   applyAutomatedListingLimit(): void {
+    if (!this.isAdmin) return;
     const runId = this.automatedRunId;
     const listingLimit = this.automatedListingLimitDraft;
     if (
@@ -1208,6 +1305,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   }
 
   clearFiltersButtonClicked(): void {
+    this.favoritesOnly = false;
     this.searchByNameFilterControl.setValue('', { emitEvent: false });
     this.searchByRatingFilterControl.setValue(null, { emitEvent: false });
     this.searchByStockFilterControl.setValue(null, { emitEvent: false });
@@ -1413,8 +1511,11 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     const stockStateFilter = this.stockStateFilterControl.value;
 
     const filtered = this.products.filter((product) => {
+      if (this.favoritesOnly && (!product.isFavorite || !product.isActive || this.isProductRemoved(product.productId))) {
+        return false;
+      }
       const productName = (product.productName ?? '').toLowerCase();
-      const productRating = product.rating ?? null;
+      const productRating = product.communityAverage ?? null;
 
       const matchesName = !nameFilter || productName.includes(nameFilter);
 
@@ -1476,9 +1577,10 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   }
 
   private updateProductStock(
-    productId: number,
+    product: GameUrlProduct,
     operation: Observable<GameUrlProductCurrentStock>,
   ): void {
+    const productId = product.productId;
     this.stockUpdatingProductIds.add(productId);
     this.cdr.markForCheck();
     operation.pipe(
@@ -1488,12 +1590,13 @@ export class ManualModeV2 implements OnInit, OnDestroy {
         this.cdr.markForCheck();
       }),
     ).subscribe({
-      next: (result) => this.applyCurrentStock(productId, result.currentStock),
+      next: (result) => this.applyCurrentStock(product, result.currentStock),
     });
   }
 
-  private applyCurrentStock(productId: number, currentStock: number): void {
-    const product = this.products.find((candidate) => candidate.productId === productId);
+  private applyCurrentStock(source: GameUrlProduct, currentStock: number): void {
+    const product = this.products.find((candidate) =>
+      candidate.productId === source.productId && candidate.gameUrlId === source.gameUrlId);
     if (!product) { return; }
 
     product.currentStock = currentStock;
@@ -1539,6 +1642,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     bypassCache: boolean,
     productIds: number[] | null,
     privateTemplate: import('../../models').AutomaticQueuePrivateTemplate | null = null,
+    favoritesOnly = false,
   ): void {
     if (this.automationUnavailable) {
       this.automationService.refreshUsage();
@@ -1553,6 +1657,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     this.cdr.markForCheck();
 
     this.manualCheckService.createRun({ gameUrlId, presetId, presetCombination,
+      ...(favoritesOnly ? { favoritesOnly: true } : {}),
       ...(privateTemplate ? { privateTemplate } : {}), bypassCache, productIds })
       .pipe(
         takeUntil(this.automatedRunStop$),
@@ -1642,13 +1747,23 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     }
 
     if (currentProducts !== null) {
-      const currentStockByProductId = new Map(
-        currentProducts.map((product) => [product.productId, product.currentStock]),
+      const currentById = new Map(
+        currentProducts.map((product) => [product.productId, product]),
       );
-      this.products = this.products.map((product) => ({
-        ...product,
-        currentStock: currentStockByProductId.get(product.productId) ?? 0,
-      }));
+      this.products = this.products.filter((product) =>
+        this.isAdmin || currentById.get(product.productId)?.isActive === true,
+      ).map((product) => {
+        const current = currentById.get(product.productId);
+        return { ...product, currentStock: current?.currentStock ?? 0, isFavorite: !!current?.isFavorite,
+          communityAverage: current?.communityAverage ?? null, voteCount: current?.voteCount ?? 0,
+          myScore: current?.myScore ?? null,
+          isActive: current?.isActive ?? false };
+      });
+      for (const id of this.selectedProductIds) {
+        if (!currentById.get(id)?.isActive) {
+          this.selectedProductIds.delete(id);
+        }
+      }
     }
 
     this.automatedMatches.clear();

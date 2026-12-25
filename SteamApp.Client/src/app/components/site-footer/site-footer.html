@@ -16,7 +16,9 @@
       <a routerLink="/external-link-disclosure">External Link Disclosure</a>
       @if (loggedIn$ | async) {
         <a routerLink="/manual-checks">Manual Checks</a>
-        <a routerLink="/automatic-queue">Automated Queue</a>
+        @if ((currentUser$ | async)?.isAdmin) {
+          <a routerLink="/automatic-queue">Automated Queue</a>
+        }
         <a routerLink="/watch-list">Watch List</a>
         <a routerLink="/feedback">Feedback</a>
         <a routerLink="/feedback/send">Send Feedback</a>

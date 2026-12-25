@@ -37,7 +37,7 @@ public sealed class ManualCheckRunTransactionsIntegrationTests
         await service.MarkRunningAndGetRunAsync(run.Id, CancellationToken.None);
         await service.PauseAsync(run.Id, CancellationToken.None);
         await service.MarkPausedAsync(run.Id, CancellationToken.None);
-        await service.ContinueAsync(run.Id, CancellationToken.None);
+        await service.ContinueAsync(run.Id, isAdmin: true, CancellationToken.None);
         await service.MarkRunningAndGetRunAsync(run.Id, CancellationToken.None);
 
         var results = new ManualCheckRunResultsDto

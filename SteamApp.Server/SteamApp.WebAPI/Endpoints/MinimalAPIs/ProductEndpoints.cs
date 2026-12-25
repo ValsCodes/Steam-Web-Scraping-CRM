@@ -29,13 +29,14 @@ public static class ProductEndpoints
             var userId = httpContext.User.GetUserId();
             if (userId is null) { return Results.Unauthorized(); }
 
+            var admin = httpContext.User.IsInRole(SecurityPolicies.AdminRole);
             var entities = await db.Products
                 .Include(x => x.Game)
                 .Include(x => x.ProductTags)
                 .ThenInclude(x => x.Tag)
                 .ThenInclude(x => x.ItemGroup)
                 .AsNoTracking()
-                .Where(x => x.UserId == null)
+                .Where(x => x.UserId == null && (admin || x.IsActive))
                 .ToListAsync(ct);
 
             return Results.Ok(mapper.Map<List<ProductDto>>(entities));
@@ -54,9 +55,10 @@ public static class ProductEndpoints
             var userId = httpContext.User.GetUserId();
             if (userId is null) { return Results.Unauthorized(); }
 
+            var admin = httpContext.User.IsInRole(SecurityPolicies.AdminRole);
             var query = db.Products
                 .AsNoTracking()
-                .Where(x => x.UserId == null);
+                .Where(x => x.UserId == null && (admin || x.IsActive));
 
             if (request.GameId.HasValue)
             {
@@ -138,10 +140,11 @@ public static class ProductEndpoints
             var userId = httpContext.User.GetUserId();
             if (userId is null) { return Results.Unauthorized(); }
 
+            var admin = httpContext.User.IsInRole(SecurityPolicies.AdminRole);
             var entity = await db.Products
                 .Include(x => x.Game)
                 .AsNoTracking()
-                .FirstOrDefaultAsync(x => x.Id == id && x.UserId == null);
+                .FirstOrDefaultAsync(x => x.Id == id && x.UserId == null && (admin || x.IsActive));
 
             if (entity is null) { return Results.NotFound(); }
 

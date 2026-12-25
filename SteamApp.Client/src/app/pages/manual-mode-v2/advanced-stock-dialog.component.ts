@@ -15,6 +15,7 @@ export interface AdvancedStockDialogData {
   productId: number;
   gameUrlId: number;
   productName: string;
+  gameUrlName: string;
   currentStock: number;
 }
 
@@ -24,18 +25,23 @@ export interface AdvancedStockDialogData {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, ReactiveFormsModule, MatDialogModule, MatButtonModule],
   template: `
-    <h2 mat-dialog-title>Advanced Stock</h2>
+    <h2 mat-dialog-title>My Inventory</h2>
     <mat-dialog-content class="advanced-stock-dialog">
-      <p class="advanced-stock-dialog__product">{{ data.productName }}</p>
+      <div class="advanced-stock-dialog__product">
+        <p>Game URL · {{ data.gameUrlName }}</p>
+        <p>Product · {{ data.productName }}</p>
+      </div>
+      <p>Track how many you own for this Game URL. Changes here affect only your inventory for this product and Game URL.</p>
 
+      @if (error) { <p role="alert" class="advanced-stock-dialog__error">{{ error }}</p> }
       <section aria-labelledby="currentStockHeading">
         <h3 id="currentStockHeading">Current stock</h3>
         <div class="advanced-stock-dialog__stepper">
           <button mat-stroked-button type="button" aria-label="Decrease current stock"
-            [disabled]="busy" (click)="decrement()">−</button>
+            [disabled]="busy || historyLoading" (click)="decrement()">−</button>
           <strong aria-live="polite">{{ currentStock }}</strong>
           <button mat-stroked-button type="button" aria-label="Increase current stock"
-            [disabled]="busy" (click)="increment()">+</button>
+            [disabled]="busy || historyLoading" (click)="increment()">+</button>
         </div>
       </section>
 
@@ -44,7 +50,7 @@ export interface AdvancedStockDialogData {
         <div>
           <input type="number" [formControl]="stockControl" step="1"
             min="-2147483648" max="2147483647" aria-label="Exact current stock" />
-          <button mat-flat-button type="button" [disabled]="busy || !isAssignmentValid"
+          <button mat-flat-button type="button" [disabled]="busy || historyLoading || !isAssignmentValid"
             (click)="assign()">Set stock</button>
         </div>
         @if (stockControl.touched && !isAssignmentValid) {
@@ -54,15 +60,17 @@ export interface AdvancedStockDialogData {
 
       <section class="advanced-stock-dialog__history" aria-labelledby="stockHistoryHeading">
         <div class="advanced-stock-dialog__history-heading">
-          <h3 id="stockHistoryHeading">Stock history</h3>
-          <span>{{ totalCount }} change{{ totalCount === 1 ? '' : 's' }}</span>
+          <h3 id="stockHistoryHeading">Transaction history</h3>
+          @if (totalCount !== null) {
+            <span>{{ totalCount }} change{{ totalCount === 1 ? '' : 's' }}</span>
+          }
         </div>
 
         @if (historyLoading) {
           <p role="status">Loading history…</p>
-        } @else if (history.length === 0) {
-          <p>No stock changes have been recorded.</p>
-        } @else {
+        } @else if (totalCount === 0) {
+          <p>No inventory changes yet.</p>
+        } @else if (history.length > 0) {
           <div class="advanced-stock-dialog__history-list">
             @for (entry of history; track entry.id) {
               <article>
@@ -76,14 +84,16 @@ export interface AdvancedStockDialogData {
           </div>
         }
 
-        <div class="advanced-stock-dialog__pagination">
-          <button mat-stroked-button type="button" [disabled]="historyLoading || pageNumber <= 1"
-            (click)="previousPage()">Previous</button>
-          <span>Page {{ pageNumber }} of {{ totalPages || 1 }}</span>
-          <button mat-stroked-button type="button"
-            [disabled]="historyLoading || totalPages === 0 || pageNumber >= totalPages"
-            (click)="nextPage()">Next</button>
-        </div>
+        @if (totalPages > 1) {
+          <div class="advanced-stock-dialog__pagination">
+            <button mat-stroked-button type="button" [disabled]="busy || historyLoading || pageNumber <= 1"
+              (click)="previousPage()">Previous</button>
+            <span>Page {{ pageNumber }} of {{ totalPages || 1 }}</span>
+            <button mat-stroked-button type="button"
+              [disabled]="busy || historyLoading || totalPages === 0 || pageNumber >= totalPages"
+              (click)="nextPage()">Next</button>
+          </div>
+        }
       </section>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
@@ -91,22 +101,23 @@ export interface AdvancedStockDialogData {
     </mat-dialog-actions>
   `,
   styles: [`
-    .advanced-stock-dialog { display: grid; gap: 1.25rem; min-width: min(34rem, 80vw); }
+    .advanced-stock-dialog { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; min-height: 0; }
+    .advanced-stock-dialog p { margin: 0; }
     .advanced-stock-dialog h3 { margin: 0 0 .5rem; font-size: 1rem; }
     .advanced-stock-dialog__product { margin: 0; color: #475569; font-weight: 600; }
-    .advanced-stock-dialog__stepper { display: flex; align-items: center; gap: 1rem; }
-    .advanced-stock-dialog__stepper strong { min-width: 6rem; text-align: center; font-size: 1.35rem; }
-    .advanced-stock-dialog__assignment > div { display: flex; gap: .75rem; align-items: center; }
-    .advanced-stock-dialog__assignment input { width: 12rem; border: 1px solid #cbd5e1; border-radius: .375rem; padding: .65rem; }
+    .advanced-stock-dialog__stepper { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+    .advanced-stock-dialog__stepper strong { min-width: 3rem; text-align: center; font-size: 1.35rem; }
+    .advanced-stock-dialog__assignment > div { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+    .advanced-stock-dialog__assignment input { width: min(12rem, 100%); box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: .375rem; padding: .65rem; }
     .advanced-stock-dialog__error { margin: .5rem 0 0; color: #b91c1c; font-size: .875rem; }
     .advanced-stock-dialog__history { border-top: 1px solid #e2e8f0; padding-top: 1rem; }
-    .advanced-stock-dialog__history-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+    .advanced-stock-dialog__history-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 1rem; }
     .advanced-stock-dialog__history-heading span { color: #64748b; font-size: .875rem; }
-    .advanced-stock-dialog__history-list { display: grid; gap: .5rem; max-height: 18rem; overflow: auto; }
-    .advanced-stock-dialog__history-list article { display: flex; justify-content: space-between; gap: 1rem; border: 1px solid #e2e8f0; border-radius: .5rem; padding: .65rem .75rem; }
+    .advanced-stock-dialog__history-list { display: grid; gap: .5rem; }
+    .advanced-stock-dialog__history-list article { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; border: 1px solid #e2e8f0; border-radius: .5rem; padding: .65rem .75rem; }
     .advanced-stock-dialog__history-list article div { display: grid; gap: .15rem; }
     .advanced-stock-dialog__history-list time { color: #64748b; font-size: .8rem; }
-    .advanced-stock-dialog__pagination { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: .75rem; }
+    .advanced-stock-dialog__pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-top: .75rem; }
   `],
 })
 export class AdvancedStockDialogComponent implements OnInit {
@@ -123,8 +134,9 @@ export class AdvancedStockDialogComponent implements OnInit {
   currentStock = this.data.currentStock;
   history: GameUrlProductStockHistory[] = [];
   pageNumber = 1;
-  totalCount = 0;
+  totalCount: number | null = null;
   totalPages = 0;
+  error = '';
   busy = false;
   historyLoading = false;
 
@@ -188,6 +200,7 @@ export class AdvancedStockDialogComponent implements OnInit {
   private runStockOperation(
     operation: () => ReturnType<GameUrlProductService['incrementCurrentStock']>,
   ): void {
+    this.error = '';
     this.busy = true;
     this.cdr.markForCheck();
     operation().pipe(finalize(() => {
@@ -200,6 +213,7 @@ export class AdvancedStockDialogComponent implements OnInit {
         this.loadHistory(1);
         this.cdr.markForCheck();
       },
+      error: () => { this.error = 'Unable to save inventory. Reload products and try again.'; },
     });
   }
 
@@ -223,6 +237,7 @@ export class AdvancedStockDialogComponent implements OnInit {
         this.totalPages = result.totalPages;
         this.cdr.markForCheck();
       },
+      error: () => { this.error = 'Unable to load transaction history.'; },
     });
   }
 }

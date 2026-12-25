@@ -14,6 +14,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<Game> Games { get; set; }
     public DbSet<GameUrl> GameUrls { get; set; }
     public DbSet<Product> Products { get; set; }
+    public DbSet<ProductVote> ProductVotes { get; set; }
+    public DbSet<ProductFavorite> ProductFavorites { get; set; }
     public DbSet<Pixel> Pixels { get; set; }
     public DbSet<WatchList> WatchList { get; set; }
     public DbSet<WishList> WishLists { get; set; }
@@ -26,6 +28,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<ItemGroup> ItemGroups { get; set; }
     public DbSet<ProductTags> ProductTags { get; set; }
     public DbSet<AutomatedScrapeHistory> AutomatedScrapeHistories { get; set; }
+    public DbSet<ManualCheckCombination> ManualCheckCombinations { get; set; }
     public DbSet<ManualCheckPreset> ManualCheckPresets { get; set; }
     public DbSet<ManualCheckPresetGameUrl> ManualCheckPresetGameUrls { get; set; }
     public DbSet<ManualCheckCriterion> ManualCheckCriteria { get; set; }
@@ -40,6 +43,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<SessionPresenceLease> SessionPresenceLeases { get; set; }
     public DbSet<FeedbackRequest> FeedbackRequests { get; set; }
     public DbSet<FeedbackRequestHistory> FeedbackRequestHistories { get; set; }
+    public DbSet<InventoryChange> InventoryChanges { get; set; }
     public DbSet<GameUrlProductStockHistory> GameUrlProductStockHistories { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -228,6 +232,20 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             entity.HasIndex(x => new { x.UserId, x.Status });
             entity.HasIndex(x => x.GameUrlId);
         });
+        modelBuilder.Entity<ManualCheckCombination>(entity =>
+        {
+            entity.ToTable("manual_check_combination");
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.UserId).HasColumnName("user_id").HasMaxLength(450);
+            entity.Property(x => x.GameId).HasColumnName("game_id");
+            entity.Property(x => x.Name).HasColumnName("name").HasMaxLength(80);
+            entity.Property(x => x.TermsJson).HasColumnName("terms_json");
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<Game>().WithMany().HasForeignKey(x => x.GameId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(x => new { x.UserId, x.GameId });
+            entity.HasIndex(x => x.GameId);
+        });
+
         modelBuilder.Entity<ManualCheckPreset>(entity =>
         {
             entity.Property(x => x.UserId)
@@ -543,6 +561,27 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
                   .WithMany(g => g.GameUrlsPixels)
                   .HasForeignKey(e => e.GameUrlId)
                   .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ProductFavorite>(entity =>
+        {
+            entity.ToTable("product_favorite");
+            entity.HasKey(x => new { x.UserId, x.ProductId });
+            entity.Property(x => x.UserId).HasColumnName("user_id").HasMaxLength(450);
+            entity.Property(x => x.ProductId).HasColumnName("product_id");
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<Product>().WithMany(x => x.Favorites).HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ProductVote>(entity =>
+        {
+            entity.ToTable("product_vote", table => table.HasCheckConstraint("CK_product_vote_score", "[score] BETWEEN 1 AND 10"));
+            entity.HasKey(x => new { x.UserId, x.ProductId });
+            entity.Property(x => x.UserId).HasColumnName("user_id").HasMaxLength(450);
+            entity.Property(x => x.ProductId).HasColumnName("product_id");
+            entity.Property(x => x.Score).HasColumnName("score");
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<Product>().WithMany(x => x.Votes).HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<GameUrlProducts>(entity =>

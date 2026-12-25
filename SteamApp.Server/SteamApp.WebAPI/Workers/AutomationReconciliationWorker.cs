@@ -82,18 +82,12 @@ public sealed class AutomationReconciliationWorker(
         foreach (var userId in userIds)
         {
             var usage = await access.GetUsageAsync(userId, cancellationToken);
-            if (usage.Unlimited)
-            {
-                await ResumeQuotaPausedAsync(userId, quotaPausedManualRuns, quotaPausedQueueRuns, manualData, queueData, cancellationToken);
-                continue;
-            }
-
             var reason = !usage.PresenceActive
                 ? AutomationPauseReasonEnum.PresenceLost
                 : usage.RemainingSeconds <= 0
                     ? AutomationPauseReasonEnum.QuotaExceeded
                     : (AutomationPauseReasonEnum?)null;
-            if (reason.HasValue)
+            if (!usage.Unlimited && reason.HasValue)
             {
                 foreach (var run in activeManualRuns.Where(x => x.UserId == userId))
                 {
@@ -119,38 +113,36 @@ public sealed class AutomationReconciliationWorker(
                 continue;
             }
 
-            await ResumeQuotaPausedAsync(userId, quotaPausedManualRuns, quotaPausedQueueRuns, manualData, queueData, cancellationToken);
+            foreach (var run in quotaPausedManualRuns.Where(x => x.UserId == userId))
+            {
+                await ResumeManualAsync(run.Id, usage.Unlimited, manualData, cancellationToken);
+            }
+            foreach (var run in quotaPausedQueueRuns.Where(x => x.UserId == userId))
+            {
+                try
+                {
+                    await queueData.ContinueRunAsync(run.Id, userId, cancellationToken);
+                }
+                catch (AutomaticQueueRequestException)
+                {
+                }
+            }
         }
     }
 
-    private async Task ResumeQuotaPausedAsync(
-        string userId,
-        IEnumerable<RunOwner> manualRuns,
-        IEnumerable<RunOwner> queueRuns,
+    private async Task ResumeManualAsync(
+        long runId,
+        bool isAdmin,
         IManualCheckDataService manualData,
-        IAutomaticQueueDataService queueData,
         CancellationToken cancellationToken)
     {
-        foreach (var run in manualRuns.Where(x => x.UserId == userId))
+        try
         {
-            try
-            {
-                var resumed = await manualData.ContinueAsync(run.Id, cancellationToken);
-                await manualCheckQueue.EnqueueAsync(resumed.Id, cancellationToken);
-            }
-            catch (ManualCheckRequestException)
-            {
-            }
+            var resumed = await manualData.ContinueAsync(runId, isAdmin, cancellationToken);
+            await manualCheckQueue.EnqueueAsync(resumed.Id, cancellationToken);
         }
-        foreach (var run in queueRuns.Where(x => x.UserId == userId))
+        catch (ManualCheckRequestException)
         {
-            try
-            {
-                await queueData.ContinueRunAsync(run.Id, userId, cancellationToken);
-            }
-            catch (AutomaticQueueRequestException)
-            {
-            }
         }
     }
 }

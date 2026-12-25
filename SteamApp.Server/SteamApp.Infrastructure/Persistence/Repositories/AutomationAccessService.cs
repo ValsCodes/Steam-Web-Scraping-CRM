@@ -256,7 +256,7 @@ public sealed class AutomationAccessService(
         CancellationToken cancellationToken)
     {
         var now = UtcNow();
-        var isAdmin = await IsAdminAsync(db, userId, cancellationToken);
+        var isAdmin = await AdminUserIds(db).ContainsAsync(userId, cancellationToken);
         var policy = await GetOrCreatePolicyAsync(db, cancellationToken);
         var presenceExpiry = await db.SessionPresenceLeases.AsNoTracking()
             .Where(x => x.UserId == userId && x.ExpiresAtUtc > now)
@@ -324,17 +324,12 @@ public sealed class AutomationAccessService(
         }
     }
 
-    private static async Task<bool> IsAdminAsync(
-        ApplicationDbContext db,
-        string userId,
-        CancellationToken cancellationToken)
+    internal static IQueryable<string> AdminUserIds(ApplicationDbContext db)
     {
-        return await (
-            from userRole in db.UserRoles.AsNoTracking()
-            join role in db.Roles.AsNoTracking() on userRole.RoleId equals role.Id
-            where userRole.UserId == userId && role.Name == ApplicationRoles.Admin
-            select userRole.UserId)
-            .AnyAsync(cancellationToken);
+        return from userRole in db.UserRoles.AsNoTracking()
+               join role in db.Roles.AsNoTracking() on userRole.RoleId equals role.Id
+               where role.Name == ApplicationRoles.Admin
+               select userRole.UserId;
     }
 
     private static double OverlapSeconds(DateTime start, DateTime end, DateTime cutoff, DateTime now)

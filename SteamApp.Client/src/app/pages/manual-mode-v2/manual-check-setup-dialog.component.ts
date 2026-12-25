@@ -32,6 +32,7 @@ import {
   GameUrlProduct,
   ItemGroup,
   ManualCheckConditionOperator,
+  ManualCheckCombination,
   ManualCheckPreset,
   ManualCheckPresetCombinationOperator,
   ManualCheckPresetCombinationWrite,
@@ -71,12 +72,15 @@ export interface ManualCheckSetupDialogData {
   gameUrlName?: string;
   gameUrls?: GameUrl[];
   preselectedPresetId?: number | null;
+  runSelection?: number[] | null;
   queueBuilder?: boolean;
   initialBlock?: AutomaticQueueBlock | null;
 }
 
 export interface ManualCheckRunDialogResult {
   mode: 'run';
+  favoritesOnly?: boolean;
+  productIds?: number[] | null;
   presetId: number | null;
   presetCombination: ManualCheckPresetCombinationWrite | null;
   privateTemplate: AutomaticQueuePrivateTemplate | null;
@@ -116,13 +120,14 @@ interface ManualCheckPresetCombinationRow {
       <p class="manual-check-dialog__source">
         {{ selectedGameName }} · {{ selectedGameUrlName }}
       </p>
+      @if (adminSetup) {
       <p class="manual-check-dialog__intro">
         {{ data.queueBuilder
           ? 'Choose the source, products, and a saved or private check template for this block.'
           : 'Choose an assigned preset and start, or use another preset for this check.' }}
       </p>
 
-      @if (data.queueBuilder) {
+      @if (adminSetup && data.queueBuilder) {
         <section class="manual-check-dialog__queue-source">
           <label>
             <span>Game</span>
@@ -143,6 +148,8 @@ interface ManualCheckPresetCombinationRow {
         </section>
       }
 
+      }
+
       @if (loading) {
         <div class="manual-check-dialog__loading" role="status" aria-live="polite">
           <span class="manual-check-dialog__spinner" aria-hidden="true"></span>
@@ -155,6 +162,69 @@ interface ManualCheckPresetCombinationRow {
           <button mat-stroked-button type="button" (click)="loadPresets()">Try again</button>
         </div>
       } @else {
+        @if (!adminSetup) {
+          <p>Choose one or more presets for the same listing. Start runs one check.</p>
+          <fieldset class="manual-check-dialog__user-presets" [disabled]="busy">
+          @if (savedCombinations.length) {
+            <label>My combinations
+              <select [(ngModel)]="loadedCombination" (ngModelChange)="openCombination($event)">
+                <option [ngValue]="null">Load a saved combination…</option>
+                @for (saved of savedCombinations; track $index) {
+                  <option [ngValue]="saved">{{ saved.name }}</option>
+                }
+              </select>
+            </label>
+          }
+          <fieldset class="manual-check-dialog__mode">
+            <legend>Presets</legend>
+            <label><input type="radio" name="match" [checked]="matchMode === 'Or'" (change)="setMatch('Or')" /> Match any</label>
+            <label><input type="radio" name="match" [checked]="matchMode === 'And'" (change)="setMatch('And')" /> Match all</label>
+          </fieldset>
+          <details [open]="matchMode === 'Mixed'" (toggle)="advanced = $any($event.target).open">
+            <summary>Advanced</summary>
+            <p>Combine the first two presets, then apply each operator in order to the result so far.</p>
+          </details>
+          @for (row of combinationRows; track $index; let index = $index) {
+            <div class="manual-check-dialog__combination-row">
+              @if (index > 0) {
+                @if (advanced || matchMode === 'Mixed') {
+                  <select aria-label="Operator" [(ngModel)]="row.operator" (ngModelChange)="matchMode = 'Mixed'">
+                    <option value="And">AND</option>
+                    <option value="Or">OR</option>
+                  </select>
+                } @else {
+                  <strong>{{ row.operator === 'And' ? 'AND' : 'OR' }}</strong>
+                }
+              }
+              <select [attr.aria-label]="'Preset ' + (index + 1)" [(ngModel)]="row.presetId">
+                <option [ngValue]="null">Choose a preset</option>
+                @if (row.presetId !== null && !available(row.presetId)) {
+                  <option [ngValue]="row.presetId">Unavailable preset #{{ row.presetId }}</option>
+                }
+                @for (preset of presets; track preset.id) {
+                  <option [ngValue]="preset.id">{{ preset.name }}</option>
+                }
+              </select>
+              @if (advanced || matchMode === 'Mixed') {
+                <button mat-button type="button" (click)="moveCombinationRow(index, -1)" [disabled]="index === 0">Up</button>
+                <button mat-button type="button" (click)="moveCombinationRow(index, 1)" [disabled]="index === combinationRows.length - 1">Down</button>
+              }
+              <button mat-button type="button" (click)="removeCombinationRow(index)" [disabled]="combinationRows.length === 1">Remove</button>
+            </div>
+          }
+          <button mat-stroked-button type="button" (click)="addCombinationRow()"
+            [disabled]="combinationRows.length >= combinationLimit || combinationRows.length >= presets.length">Add preset</button>
+          @if (userValidation) {
+            <p role="alert" class="manual-check-dialog__validation">{{ userValidation }}</p>
+          } @else if (combinationRows.length > 1) {
+            <p aria-live="polite">{{ combinationPreview }}</p>
+            <div class="manual-check-dialog__combination-row">
+              <label>Combination name <input maxlength="80" [(ngModel)]="combinationName" /></label>
+              <button mat-stroked-button type="button" [disabled]="!combinationName.trim() || busy" (click)="saveCombination()">Save privately</button>
+            </div>
+          }
+          </fieldset>
+        } @else {
         @if (assignedPresets.length === 0) {
           <div class="manual-check-dialog__callout">
             <strong>No presets assigned to this Game URL</strong>
@@ -304,6 +374,35 @@ interface ManualCheckPresetCombinationRow {
           </label>
         </fieldset>
 
+        }
+        @if (!data.queueBuilder && data.runSelection !== undefined) {
+          <fieldset class="manual-check-dialog__products">
+            <legend>Products for this Game URL</legend>
+            <label class="manual-check-dialog__radio">
+              <input type="radio" name="runProducts" value="all" [(ngModel)]="productSelectionMode" />
+              All active ({{ products.length }})
+            </label>
+            <label class="manual-check-dialog__radio">
+              <input type="radio" name="runProducts" value="favorites" [(ngModel)]="productSelectionMode" />
+              My favorites ({{ favoriteCount }})
+            </label>
+            @if (data.runSelection !== null) {
+              <label class="manual-check-dialog__radio">
+                <input type="radio" name="runProducts" value="selected" [(ngModel)]="productSelectionMode" />
+                Current selection ({{ selectedProductIds.size }})
+              </label>
+            }
+            @if (productsLoading) {
+              <small>Loading active products…</small>
+            } @else if (productLoadFailed) {
+              <small role="alert">Unable to load products. Reopen this check to retry.</small>
+            } @else if (productSelectionMode === 'favorites' && favoriteCount === 0) {
+              <small>Star an active product on this Game URL to check favorites.</small>
+            }
+          </fieldset>
+        }
+
+        @if (adminSetup) {
         @if (data.queueBuilder) {
           <fieldset class="manual-check-dialog__products">
             <legend>Products</legend>
@@ -561,6 +660,7 @@ interface ManualCheckPresetCombinationRow {
             }
           </div>
         </details>
+        }
         @if (errorMessage) {
           <div class="manual-check-dialog__callout manual-check-dialog__callout--error" role="alert">
             <strong>{{ presetMode === 'Combination' ? 'Could not use the combination' : 'Check needs attention' }}</strong>
@@ -572,7 +672,7 @@ interface ManualCheckPresetCombinationRow {
             {{ successMessage }}
           </div>
         }
-        @if (presetMode === 'Single' && dirty && selectedPresetId !== null) {
+        @if (adminSetup && presetMode === 'Single' && dirty && selectedPresetId !== null) {
           <p class="manual-check-dialog__hint">Starting uses these changes once. Save explicitly to keep them.</p>
         }
       }
@@ -586,7 +686,7 @@ interface ManualCheckPresetCombinationRow {
           mat-flat-button
           type="button"
           (click)="startOrSave()"
-          [disabled]="!hasCheckConfiguration || !isQueueSelectionValid || busy || creatingItemGroup">
+          [disabled]="(adminSetup ? !hasCheckConfiguration : !!userValidation) || !isQueueSelectionValid || busy || creatingItemGroup">
           {{ primaryActionLabel }}
         </button>
       }
@@ -616,6 +716,13 @@ interface ManualCheckPresetCombinationRow {
     .manual-check-dialog fieldset { display: flex; gap: 1.25rem; border: 1px solid #e2e8f0; border-radius: .375rem; padding: .75rem; }
     .manual-check-dialog__radio { display: inline-flex; align-items: center; gap: .4rem; }
     .manual-check-dialog__mode { flex-wrap: wrap; }
+    .manual-check-dialog__user-presets { display: grid; min-width: 0; gap: .85rem; border: 0; margin: 0; padding: 0; }
+    .manual-check-dialog__user-presets summary { cursor: pointer; font-weight: 600; }
+    .manual-check-dialog__user-presets select, .manual-check-dialog__user-presets input:not([type=radio]) {
+      max-width: 100%; padding: .5rem; border: 1px solid #94a3b8; border-radius: .375rem;
+    }
+    .manual-check-dialog__user-presets .manual-check-dialog__combination-row select:last-of-type { flex: 1; min-width: 10rem; }
+    .manual-check-dialog__user-presets > button { justify-self: start; }
     .manual-check-dialog__combination { display: flex; flex-direction: column; gap: .65rem; border: 1px solid #e2e8f0; border-radius: .375rem; padding: .75rem; }
     .manual-check-dialog__combination p { margin: .2rem 0 0; color: #64748b; }
     .manual-check-dialog__combination-row { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
@@ -678,7 +785,10 @@ export class ManualCheckSetupDialogComponent implements OnInit {
   selectedGameUrlId: number | null = null;
   selectedPresetGameUrlIds = new Set<number>();
   templateMode: AutomaticQueueTemplateMode = 'SavedPreset';
-  productSelectionMode: 'all' | 'selected' = 'all';
+  productSelectionMode: 'all' | 'selected' | 'favorites' = 'all';
+  favoriteCount = 0;
+  productsLoading = false;
+  productLoadFailed = false;
   productSearch = '';
   selectedProductIds = new Set<number>();
   itemGroups: ItemGroup[] = [];
@@ -711,7 +821,122 @@ export class ManualCheckSetupDialogComponent implements OnInit {
   errorMessage = '';
   successMessage = '';
 
+  get adminSetup(): boolean {
+    return this.currentUser()?.isAdmin === true;
+  }
+
+  matchMode: ManualCheckPresetCombinationOperator | 'Mixed' = 'Or';
+  advanced = false;
+  loadedCombination: ManualCheckCombination | null = null;
+  combinationName = '';
+  savedCombinations: ManualCheckCombination[] = [];
+
+  available(id: number): boolean {
+    return this.presets.some((preset) => preset.id === id && preset.canRun !== false);
+  }
+
+  get userValidation(): string {
+    const missing = this.combinationRows.findIndex((row) => row.presetId !== null && !this.available(row.presetId));
+    if (missing >= 0) {
+      return `Selection ${missing + 1} (preset #${this.combinationRows[missing].presetId}) is unavailable. Replace or remove it.`;
+    }
+    if (!this.presets.length) return 'No presets available for this game.';
+    if (this.combinationRows.length === 1) return this.combinationRows[0].presetId ? '' : 'Choose a preset.';
+    return this.combinationValidation.message;
+  }
+
+  setMatch(operator: ManualCheckPresetCombinationOperator): void {
+    this.matchMode = operator;
+    this.combinationRows = this.combinationRows.map((row, index) => ({
+      ...row, operator: index === 0 ? null : operator,
+    }));
+  }
+
+  openCombination(saved: ManualCheckCombination | null): void {
+    if (!saved) return;
+    this.combinationRows = saved.terms.map((term) => ({ ...term }));
+    this.combinationName = saved.name;
+    const operator = this.combinationRows[1].operator!;
+    this.matchMode = this.combinationRows.slice(1).every((row) => row.operator === operator) ? operator : 'Mixed';
+    this.successMessage = '';
+    this.errorMessage = '';
+  }
+
+  saveCombination(): void {
+    if (this.busy || this.userValidation || !this.combinationName.trim() || this.combinationRows.length < 2) return;
+    this.busy = true;
+    this.errorMessage = '';
+    this.successMessage = '';
+    this.manualCheckService.saveCombination({
+      gameId: this.selectedGameId!,
+      name: this.combinationName.trim(),
+      terms: this.combinationTerms(),
+    }).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
+      this.busy = false;
+      this.cdr.markForCheck();
+    })).subscribe({
+      next: (saved) => {
+        this.savedCombinations = [...this.savedCombinations, saved];
+        this.successMessage = `Saved “${saved.name}” privately.`;
+      },
+      error: (error) => { this.errorMessage = this.getError(error, 'Could not save this combination. Check that the selected presets are still available.'); },
+    });
+  }
+
+  private loadUserPresets(): void {
+    forkJoin({
+      presets: this.manualCheckService.getPresets(this.selectedGameId!),
+      combinations: this.manualCheckService.getCombinations(this.selectedGameId!),
+    }).pipe(timeout({ first: 15000 }), takeUntilDestroyed(this.destroyRef), finalize(() => {
+      this.loading = false;
+      this.cdr.markForCheck();
+    })).subscribe({
+      next: ({ presets, combinations }) => {
+        this.presets = presets.filter((preset) => preset.canRun !== false);
+        this.savedCombinations = combinations;
+        const id = this.data.preselectedPresetId ?? this.assignedPresets[0]?.id ?? presets[0]?.id ?? null;
+        this.combinationRows = [{ presetId: id, operator: null }];
+      },
+      error: (error) => {
+        this.loadError = true;
+        this.errorMessage = this.getError(error, 'Could not load presets and combinations.');
+      },
+    });
+  }
+
+  private startUserCheck(): void {
+    if (this.busy || this.userValidation || !this.isQueueSelectionValid || this.data.queueBuilder) return;
+    this.busy = true;
+    this.errorMessage = '';
+    this.successMessage = '';
+    this.manualCheckService.getPresets(this.selectedGameId!).pipe(
+      timeout({ first: 15000 }),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe({
+      next: (presets) => {
+        this.presets = presets.filter((preset) => preset.canRun !== false);
+        if (this.userValidation || !this.isQueueSelectionValid) {
+          this.busy = false;
+          this.cdr.markForCheck();
+          return;
+        }
+        this.bypassCache = false;
+        this.selectedPresetId = this.combinationRows.length === 1 ? this.combinationRows[0].presetId : null;
+        const combination = this.selectedPresetId === null ? {
+          listingLimit: 10, cooldownMinutes: null, cooldownSeconds: null, terms: this.combinationTerms(),
+        } : null;
+        this.closeForStart(this.selectedPresetId, combination, null);
+      },
+      error: () => {
+        this.busy = false;
+        this.errorMessage = 'Unable to verify the selected presets. Try again.';
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
   ngOnInit(): void {
+    if (this.data.queueBuilder && !this.adminSetup) return;
     if (this.data.queueBuilder) {
       this.loadQueueBuilder();
     } else {
@@ -719,6 +944,9 @@ export class ManualCheckSetupDialogComponent implements OnInit {
       this.selectedGameUrlId = this.data.gameUrlId ?? null;
       this.gameUrls = this.data.gameUrls ?? [];
       this.loadPresets();
+      if (this.data.runSelection !== undefined && this.selectedGameUrlId !== null) {
+        this.loadRunProducts(this.selectedGameUrlId, this.data.runSelection);
+      }
     }
   }
 
@@ -848,6 +1076,10 @@ export class ManualCheckSetupDialogComponent implements OnInit {
     this.errorMessage = '';
     this.successMessage = '';
 
+    if (!this.adminSetup) {
+      this.loadUserPresets();
+      return;
+    }
     forkJoin({
       presets: this.manualCheckService.getPresets(this.selectedGameId!),
       itemGroups: this.itemGroupService.getByGame(this.selectedGameId!),
@@ -917,8 +1149,34 @@ export class ManualCheckSetupDialogComponent implements OnInit {
       && this.expressionValidation.isValid;
   }
 
+  private loadRunProducts(gameUrlId: number, selection: number[] | null): void {
+    this.productsLoading = true;
+    this.productSelectionMode = selection === null ? 'all' : 'selected';
+    this.gameUrlProductService.existsByGameUrl(gameUrlId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (products) => {
+        this.products = products.filter((product) => product.isActive);
+        this.favoriteCount = this.products.filter((product) => product.isFavorite).length;
+        const active = new Set(this.products.map((product) => product.productId));
+        this.selectedProductIds = new Set((selection ?? []).filter((id) => active.has(id)));
+        this.productsLoading = false;
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.productsLoading = false;
+        this.productLoadFailed = true;
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
   get isQueueSelectionValid(): boolean {
     if (!this.data.queueBuilder) {
+      if (this.data.runSelection !== undefined) {
+        return this.selectedGameUrlId !== null && this.products.length > 0 &&
+          (this.productSelectionMode === 'all' ||
+            (this.productSelectionMode === 'favorites' && this.favoriteCount > 0) ||
+            (this.productSelectionMode === 'selected' && this.selectedProductIds.size > 0));
+      }
       return this.selectedGameUrlId !== null;
     }
     return this.selectedGameId !== null
@@ -1007,6 +1265,7 @@ export class ManualCheckSetupDialogComponent implements OnInit {
   }
 
   get primaryActionLabel(): string {
+    if (!this.adminSetup) return 'Start check';
     if (this.data.queueBuilder) return 'Use block';
     if (this.presetMode === 'Combination') return 'Start combined check';
     return this.dirty ? 'Start with changes' : 'Start check';
@@ -1065,15 +1324,27 @@ export class ManualCheckSetupDialogComponent implements OnInit {
   addCombinationRow(): void {
     if (this.combinationRows.length >= this.combinationLimit) return;
     const selectedIds = new Set(this.combinationRows.map((row) => row.presetId));
+    if (!this.adminSetup) {
+      const next = this.presets.find((preset) => !selectedIds.has(preset.id));
+      this.combinationRows = [...this.combinationRows, {
+        presetId: next?.id ?? null, operator: this.matchMode === 'Mixed' ? 'And' : this.matchMode,
+      }];
+      return;
+    }
     const next = this.assignedPresets.find((preset) => !selectedIds.has(preset.id));
     this.combinationRows = [...this.combinationRows, { presetId: next?.id ?? null, operator: 'And' }];
     this.combinationChanged();
   }
 
   removeCombinationRow(index: number): void {
-    if (this.combinationRows.length <= 2) return;
+    if (this.combinationRows.length <= (this.adminSetup ? 2 : 1)) return;
     this.combinationRows = this.combinationRows.filter((_, rowIndex) => rowIndex !== index);
     this.normalizeCombinationOperators();
+    if (!this.adminSetup) {
+      this.errorMessage = '';
+      this.successMessage = '';
+      return;
+    }
     this.combinationChanged();
   }
 
@@ -1081,6 +1352,13 @@ export class ManualCheckSetupDialogComponent implements OnInit {
     const target = index + direction;
     if (target < 0 || target >= this.combinationRows.length) return;
     const rows = [...this.combinationRows];
+    if (!this.adminSetup) {
+      const current = rows[index].presetId;
+      rows[index] = { ...rows[index], presetId: rows[target].presetId };
+      rows[target] = { ...rows[target], presetId: current };
+      this.combinationRows = rows;
+      return;
+    }
     [rows[index], rows[target]] = [rows[target], rows[index]];
     this.combinationRows = rows;
     this.normalizeCombinationOperators();
@@ -1367,6 +1645,10 @@ export class ManualCheckSetupDialogComponent implements OnInit {
   }
 
   startOrSave(): void {
+    if (!this.adminSetup) {
+      this.startUserCheck();
+      return;
+    }
     if (!this.hasCheckConfiguration || this.busy || this.creatingItemGroup) return;
     if (!this.isDraftValid || !this.isQueueSelectionValid) {
       this.detailsExpanded.set(true);
@@ -1394,6 +1676,10 @@ export class ManualCheckSetupDialogComponent implements OnInit {
     privateTemplate: AutomaticQueuePrivateTemplate | null,
   ): void {
     this.dialogRef.close({ mode: 'run', presetId, presetCombination, privateTemplate,
+      ...(this.productSelectionMode === 'favorites' ? { favoritesOnly: true } : {}),
+      ...(this.data.runSelection !== undefined
+        ? { productIds: this.productSelectionMode === 'selected' ? [...this.selectedProductIds] : null }
+        : {}),
       sourcePresetId: this.selectedPresetId, bypassCache: this.bypassCache });
   }
 
@@ -1570,16 +1856,20 @@ export class ManualCheckSetupDialogComponent implements OnInit {
     });
   }
 
+  private combinationTerms(): ManualCheckPresetCombinationWrite['terms'] {
+    return this.combinationRows.map((row, index) => ({
+      presetId: row.presetId!,
+      operator: index === 0 ? null : row.operator,
+    }));
+  }
+
   private toPresetCombination(): ManualCheckPresetCombinationWrite {
     return {
       listingLimit: this.listingLimit!,
       priceRange: this.toPriceRange(),
       cooldownMinutes: this.customCooldown ? this.cooldownMinutes! : null,
       cooldownSeconds: this.customCooldown ? this.cooldownSeconds! : null,
-      terms: this.combinationRows.map((row, index) => ({
-        presetId: row.presetId!,
-        operator: index === 0 ? null : row.operator,
-      })),
+      terms: this.combinationTerms(),
     };
   }
 

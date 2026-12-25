@@ -1,13 +1,13 @@
 TF2 Killstreak Badges
 
-Compare TF2 Sheens and Killstreaker effects on individual Steam Market listings for weapons, kits, and fabricators.
+See TF2 Sheens and Killstreaker effects on weapons, kits, and fabricators in Steam inventories and Market listings.
 
 Two Professional Killstreak Rocket Launchers can have different effects. See which one has Mean Green and Cerebral Discharge before you open either offer.
 
 A colored dot shows the Sheen. A second symbol identifies the Professional Killstreaker. Hover over either badge to read its full name. For a Kit Fabricator, the badges describe the kit you’ll craft.
 
 • Compare all seven Sheens and seven Killstreaker effects in grid or list view.
-• Check your own items in My Active Sell Listings.
+• Check items in Steam inventory grids and My Active Sell Listings.
 • Keep comparing as Steam loads or reorders offers.
 
 The extension reads English item descriptions already loaded by Steam. Search results and the Market homepage often group several offers together. If a badge is missing, open the item page to check individual listings. A blank image can also mean Steam hasn’t supplied enough information to verify the effect.

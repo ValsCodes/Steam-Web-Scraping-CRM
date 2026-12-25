@@ -28,6 +28,11 @@ public sealed class ManualCheckExecutionService(
 
         var setup = run.Setup;
         var results = run.Results;
+        if (setup.FavoritesOnly && setup.Products.Count == 0)
+        {
+            await dataService.CompleteAsync(runId, ManualCheckRunStatusEnum.Succeeded, results, cancellationToken);
+            return;
+        }
         var successfulProducts = results.ProductTraces.Count(x => x.MatchEvaluated);
         var startIndex = Math.Clamp(run.CheckedProducts, 0, setup.Products.Count);
         var delayBetweenChecks = GetDelayBetweenChecks(setup);

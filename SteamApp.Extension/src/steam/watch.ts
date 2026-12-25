@@ -1,9 +1,12 @@
 import { listingReader } from './listings';
+import { inventoryReader, isInventoryPage } from './inventory';
+import { addItemPanels } from './item-panel';
 import { badges } from '../ui/attribute-badges';
 import type { Tf2KillstreakAttributes } from '../tf2/attribute-parser';
 
 export function watch() {
-  const read = listingReader();
+  const inventory = isInventoryPage();
+  const read = inventory ? inventoryReader() : listingReader();
   const mounted = new Map<HTMLElement, { group: HTMLElement; value: Tf2KillstreakAttributes; anchored: boolean }>();
   const tip = document.createElement('span');
   tip.className = 'tf2ks-tip';
@@ -21,8 +24,11 @@ export function watch() {
   function update() {
     frame = 0;
     const matches = read();
+    addItemPanels(matches);
     for (const [host, old] of mounted) {
-      if (old.value !== matches.get(host) || old.group.parentElement !== host) remove(host);
+      const current = matches.get(host);
+      if (!current || old.value.sheen !== current.sheen || old.value.killstreaker !== current.killstreaker ||
+          old.group.parentElement !== host) remove(host);
     }
     for (const [host, value] of matches) {
       if (mounted.has(host)) continue;
@@ -39,8 +45,11 @@ export function watch() {
     const node = event.target;
     if (node instanceof Element) {
       // Steam can place a transparent click target over the artwork.
-      const host = node.closest('a[href]')?.querySelector('.tf2ks-group')?.parentElement;
-      const entry = host && mounted.get(host);
+      const host = inventory
+        ? node.closest<HTMLElement>('.item.app440.context2')
+        : node.closest('a[href]')?.querySelector('.tf2ks-group')?.parentElement;
+      const entry = (host && mounted.get(host)) ?? mounted.get(node as HTMLElement) ??
+        (node.parentElement && mounted.get(node.parentElement));
       if (entry) for (const icon of entry.group.children) {
         const box = icon.getBoundingClientRect();
         if (event.clientX < box.left || event.clientX > box.right ||
@@ -58,10 +67,21 @@ export function watch() {
 
   const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
   const observer = new MutationObserver(records => {
+    if (records.some(r => r.type === 'characterData' || r.attributeName === 'alt' ||
+        r.attributeName === 'href' || r.attributeName === 'src')) {
+      schedule();
+      return;
+    }
+    if (inventory) {
+      if (records.some(r => r.type === 'childList' || (r.target instanceof HTMLElement &&
+          (mounted.has(r.target) || r.target.closest('.item.app440'))))) schedule();
+      return;
+    }
     if (records.some(r => r.target !== tip && !tip.contains(r.target) &&
         (r.type === 'childList' || (r.target instanceof Element && r.target.closest('a[href]'))))) schedule();
   });
-  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['href', 'src', 'style'] });
+  observer.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true,
+    attributeFilter: inventory ? ['href', 'src', 'alt', 'id', 'class'] : ['href', 'src', 'alt', 'style'] });
   const events = new AbortController();
   const options = { signal: events.signal, capture: true };
   document.addEventListener('pointermove', hover, options);

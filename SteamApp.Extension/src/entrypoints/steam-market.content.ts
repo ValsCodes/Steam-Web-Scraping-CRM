@@ -3,6 +3,14 @@ import '../ui/attribute-badges.css';
 
 export default defineContentScript({
   matches: [
+    'https://steamcommunity.com/id/*/inventory',
+    'https://steamcommunity.com/id/*/inventory?*',
+    'https://steamcommunity.com/id/*/inventory/',
+    'https://steamcommunity.com/id/*/inventory/?*',
+    'https://steamcommunity.com/profiles/*/inventory',
+    'https://steamcommunity.com/profiles/*/inventory?*',
+    'https://steamcommunity.com/profiles/*/inventory/',
+    'https://steamcommunity.com/profiles/*/inventory/?*',
     'https://steamcommunity.com/market/listings/440/*',
     'https://steamcommunity.com/market/',
     'https://steamcommunity.com/market/?*',

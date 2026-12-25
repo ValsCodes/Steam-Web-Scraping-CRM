@@ -1,5 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { Component } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { AuthService } from '../../services/auth/auth.service';
+import { Component, computed, inject } from '@angular/core';
 import { RouterModule } from '@angular/router';
 
 type HomeSectionCard = {
@@ -25,7 +27,10 @@ type Workflow = {
   styleUrl: './home-page.scss',
 })
 export class HomePage {
-  readonly spotlightCards: readonly HomeSectionCard[] = [
+  private readonly user = toSignal(inject(AuthService).currentUser$);
+  readonly isAdmin = computed(() => this.user()?.isAdmin === true);
+
+  private readonly allSpotlightCards: readonly HomeSectionCard[] = [
     {
       title: 'Manual Checks',
       route: '/manual-checks',
@@ -46,7 +51,7 @@ export class HomePage {
     },
   ];
 
-  readonly workspaces: readonly HomeSectionCard[] = [
+  private readonly allWorkspaces: readonly HomeSectionCard[] = [
     {
       title: 'Watch List',
       route: '/watch-list',
@@ -72,6 +77,13 @@ export class HomePage {
       accent: 'ops',
     },
   ];
+
+  readonly spotlightCards = computed(() => this.visibleCards(this.allSpotlightCards));
+  readonly workspaces = computed(() => this.visibleCards(this.allWorkspaces));
+
+  private visibleCards(cards: readonly HomeSectionCard[]) {
+    return cards.filter(card => this.isAdmin() || card.route !== '/automatic-queue');
+  }
 
   readonly workflows: readonly Workflow[] = [
     {

@@ -4,7 +4,7 @@ A full-stack Steam market intelligence and workflow automation platform.
 
 - **Frontend:** Angular 21 (`SteamApp.Client`)
 - **Backend:** .NET 11 Web API (`SteamApp.Server/SteamApp.WebAPI`)
-- **Chrome extension** — [TF2 Killstreak Badges](#tf2-killstreak-badges) runs independently on the Steam Community Market.
+- **Chrome extension** — [TF2 Killstreak Badges](#tf2-killstreak-badges) runs independently in Steam inventories and on the Steam Community Market.
 - **Primary use case:** connect Steam catalog context with reusable matching rules, live manual checks, automated queues, monitoring targets, and auditable run history.
 
 SteamApp is not a traditional customer-relationship CRM. It is an operations workspace for turning repeated Steam market research into structured, explainable workflows.
@@ -90,7 +90,7 @@ Legacy pixel and standalone scraper implementations remain in the repository for
 
 ## TF2 Killstreak Badges
 
-Compare TF2 weapons, Killstreak Kits, and Kit Fabricators directly on the Steam Community Market. A colored dot on the item image shows the Sheen, and a distinct symbol shows the Professional Killstreaker effect. Hover over either badge to see its full name. For Fabricators, the badges describe the kit the recipe produces.
+Compare TF2 weapons, Killstreak Kits, and Kit Fabricators in Steam profile inventories and on the Steam Community Market. A colored dot on the item image shows the Sheen, and a distinct symbol shows the Professional Killstreaker effect. Hover over either badge to see its full name. For Fabricators, the badges describe the kit the recipe produces.
 
 The extension recognizes all seven Sheens and seven Killstreakers in English descriptions. It checks each offer separately in grid and list views, including [My Active Sell Listings](https://steamcommunity.com/market/activelistings). [Market search](https://steamcommunity.com/market/search?appid=440) and [Market home](https://steamcommunity.com/market/) often group several offers together. If Steam omits individual attributes, the extension leaves the card blank. Open the item page to compare the offers.
 
@@ -106,7 +106,7 @@ npm ci
 npm run build
 ```
 
-Open `chrome://extensions`, enable **Developer mode**, select **Load unpacked**, and choose `SteamApp.Extension/.output/chrome-mv3`. Refresh any open Steam Market tabs.
+Open `chrome://extensions`, enable **Developer mode**, select **Load unpacked**, and choose `SteamApp.Extension/.output/chrome-mv3`. Refresh any open Steam inventory and Market tabs.
 
 ## Tech stack
 

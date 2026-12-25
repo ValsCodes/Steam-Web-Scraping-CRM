@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 
 import {
+  ManualCheckCombination,
   ManualCheckConditionOperator,
   ManualCheckHistoryPage,
   ManualCheckHistoryQuery,
@@ -46,6 +47,16 @@ export class ManualCheckService {
     }
     return this.http
       .get<ManualCheckPreset[]>(`${this.baseUrl}/presets`, { params })
+      .pipe(catchError(handleError));
+  }
+
+  getCombinations(gameId: number): Observable<ManualCheckCombination[]> {
+    return this.http.get<ManualCheckCombination[]>(`${this.baseUrl}/combinations`, { params: { gameId } })
+      .pipe(catchError(handleError));
+  }
+
+  saveCombination(input: ManualCheckCombination): Observable<ManualCheckCombination> {
+    return this.http.post<ManualCheckCombination>(`${this.baseUrl}/combinations`, input)
       .pipe(catchError(handleError));
   }
 

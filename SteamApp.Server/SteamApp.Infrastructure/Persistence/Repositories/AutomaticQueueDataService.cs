@@ -436,6 +436,11 @@ public sealed class AutomaticQueueDataService(
         await using var db = dbContextFactory.CreateDbContext();
         var run = await LoadRunAsync(db, id, userId, tracking: true, cancellationToken)
             ?? throw RequestError(StatusCodes.Status404NotFound, "Queue run was not found.");
+        if (!await AutomationAccessService.AdminUserIds(db).AnyAsync(id => id == userId, cancellationToken))
+        {
+            await CancelRunAsync(id, userId, cancellationToken);
+            throw RequestError(StatusCodes.Status403Forbidden, "Only administrators can continue queues.");
+        }
         if (run.Status != AutomaticQueueRunStatusEnum.Paused)
         {
             throw RequestError(StatusCodes.Status409Conflict, $"Queue run #{id} is {run.Status} and cannot be continued.");
@@ -453,7 +458,7 @@ public sealed class AutomaticQueueDataService(
             }
             else if (block.ManualCheckRunId.HasValue)
             {
-                await manualCheckDataService.ContinueAsync(block.ManualCheckRunId.Value, cancellationToken);
+                await manualCheckDataService.ContinueAsync(block.ManualCheckRunId.Value, isAdmin: true, cancellationToken);
                 block.Status = AutomaticQueueBlockRunStatusEnum.Running;
                 childToEnqueue = block.ManualCheckRunId.Value;
             }
@@ -542,10 +547,38 @@ public sealed class AutomaticQueueDataService(
         return ToRunDto(run);
     }
 
+    private async Task<List<string>> CancelUnauthorizedRunsAsync(ApplicationDbContext db, CancellationToken cancellationToken)
+    {
+        var administrators = await AutomationAccessService.AdminUserIds(db).ToListAsync(cancellationToken);
+        var revoked = await db.AutomaticQueueRuns.AsNoTracking()
+            .Where(x => x.Status == AutomaticQueueRunStatusEnum.Queued ||
+                x.Status == AutomaticQueueRunStatusEnum.Running ||
+                x.Status == AutomaticQueueRunStatusEnum.PauseRequested ||
+                x.Status == AutomaticQueueRunStatusEnum.Paused)
+            .Where(x => !administrators.Contains(x.UserId))
+            .Select(x => new { x.Id, x.UserId })
+            .ToListAsync(cancellationToken);
+
+        foreach (var run in revoked)
+        {
+            try
+            {
+                await CancelRunAsync(run.Id, run.UserId, cancellationToken);
+            }
+            catch (AutomaticQueueRequestException exception) when (exception.StatusCode == StatusCodes.Status409Conflict)
+            {
+                logger.LogDebug("Queue {RunId} changed during access revocation. Active runs will be checked again.", run.Id);
+            }
+        }
+        return administrators;
+    }
+
     public async Task RecoverInterruptedRunsAsync(CancellationToken cancellationToken)
     {
         await using var db = dbContextFactory.CreateDbContext();
+        var administrators = await CancelUnauthorizedRunsAsync(db, cancellationToken);
         var runs = await db.AutomaticQueueRuns
+            .Where(x => administrators.Contains(x.UserId))
             .Include(x => x.Blocks)
             .ThenInclude(x => x.ManualCheckRun)
             .Where(x =>
@@ -586,7 +619,9 @@ public sealed class AutomaticQueueDataService(
     public async Task ProcessActiveRunsAsync(CancellationToken cancellationToken)
     {
         await using var db = dbContextFactory.CreateDbContext();
+        var administrators = await CancelUnauthorizedRunsAsync(db, cancellationToken);
         var runs = await db.AutomaticQueueRuns
+            .Where(x => administrators.Contains(x.UserId))
             .Include(x => x.Blocks)
             .ThenInclude(x => x.ManualCheckRun)
             .Where(x =>

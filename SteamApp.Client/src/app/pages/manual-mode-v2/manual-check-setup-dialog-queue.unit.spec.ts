@@ -61,7 +61,7 @@ describe('ManualCheckSetupDialogComponent queue-builder mode', () => {
     await TestBed.configureTestingModule({
       imports: [ManualCheckSetupDialogComponent],
       providers: [
-        { provide: AuthService, useValue: { currentUser$: of(null) } },
+        { provide: AuthService, useValue: { currentUser$: of({ isAdmin: true }) } },
         { provide: ManualCheckService, useValue: manualChecks },
         { provide: GameService, useValue: games },
         { provide: GameUrlService, useValue: gameUrls },

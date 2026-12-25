@@ -10,6 +10,7 @@ import {
   CreateGameUrlProduct,
   GameUrlProduct,
   GameUrlProductCurrentStock,
+  ProductRating,
   GameUrlProductStockHistoryPage,
 } from '../../models';
 
@@ -19,6 +20,8 @@ import {
 export class GameUrlProductService {
   private readonly controller = 'api/game-url-products';
   private readonly baseUrl = `${g.localHost}${this.controller}`;
+
+  private readonly inventoryUrl = `${g.localHost}api/my-inventory`;
 
   constructor(private http: HttpClient) {}
 
@@ -40,6 +43,16 @@ export class GameUrlProductService {
   existsByGameUrl(gameUrlId: number): Observable<GameUrlProduct[]> {
     return this.http
       .get<GameUrlProduct[]>(`${this.baseUrl}/${gameUrlId}`)
+      .pipe(catchError(handleError));
+  }
+
+  setRating(productId: number, score: number): Observable<ProductRating> {
+    return this.http.put<ProductRating>(`${g.localHost}api/my-ratings/${productId}`, { score })
+      .pipe(catchError(handleError));
+  }
+
+  setFavorites(gameUrlId: number, productIds: readonly number[], isFavorite: boolean): Observable<void> {
+    return this.http.put<void>(`${g.localHost}api/my-favorites/${gameUrlId}`, { productIds, isFavorite })
       .pipe(catchError(handleError));
   }
 
@@ -82,7 +95,7 @@ export class GameUrlProductService {
   ): Observable<GameUrlProductCurrentStock> {
     return this.http
       .put<GameUrlProductCurrentStock>(
-        `${this.baseUrl}/${productId}/${gameUrlId}/current-stock`,
+        `${this.inventoryUrl}/${productId}/${gameUrlId}/current-stock`,
         { currentStock },
       )
       .pipe(catchError(handleError));
@@ -94,7 +107,7 @@ export class GameUrlProductService {
   ): Observable<GameUrlProductCurrentStock> {
     return this.http
       .patch<GameUrlProductCurrentStock>(
-        `${this.baseUrl}/${productId}/${gameUrlId}/current-stock/increment`,
+        `${this.inventoryUrl}/${productId}/${gameUrlId}/current-stock/increment`,
         {},
       )
       .pipe(catchError(handleError));
@@ -106,7 +119,7 @@ export class GameUrlProductService {
   ): Observable<GameUrlProductCurrentStock> {
     return this.http
       .patch<GameUrlProductCurrentStock>(
-        `${this.baseUrl}/${productId}/${gameUrlId}/current-stock/decrement`,
+        `${this.inventoryUrl}/${productId}/${gameUrlId}/current-stock/decrement`,
         {},
       )
       .pipe(catchError(handleError));
@@ -120,7 +133,7 @@ export class GameUrlProductService {
   ): Observable<GameUrlProductStockHistoryPage> {
     return this.http
       .get<GameUrlProductStockHistoryPage>(
-        `${this.baseUrl}/${productId}/${gameUrlId}/current-stock/history`,
+        `${this.inventoryUrl}/${productId}/${gameUrlId}/current-stock/history`,
         { params: { page, pageSize } },
       )
       .pipe(catchError(handleError));

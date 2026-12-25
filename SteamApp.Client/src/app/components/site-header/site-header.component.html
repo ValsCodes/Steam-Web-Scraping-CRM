@@ -14,7 +14,9 @@
         ]">
       </steam-dropdown> -->
       <a routerLink="/manual-checks" routerLinkActive="active">Manual Checks</a>
-      <a routerLink="/automatic-queue" routerLinkActive="active">Automatic Queue</a>
+      @if (currentUser?.isAdmin) {
+        <a routerLink="/automatic-queue" routerLinkActive="active">Automatic Queue</a>
+      }
       <!-- <a routerLink="/pixels" routerLinkActive="active">Pixels</a> -->
       <a routerLink="/watch-list" routerLinkActive="active">Custom Watch List</a>     
       <a routerLink="/feedback/send" routerLinkActive="active">Send Feedback</a>

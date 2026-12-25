@@ -12,14 +12,16 @@
         <a routerLink="/manual-checks" class="hero__button hero__button--primary">
           Run a Manual Check
         </a>
-        <a routerLink="/automatic-queue" class="hero__button hero__button--secondary">
-          Open Automated Queue
-        </a>
+        @if (isAdmin()) {
+          <a routerLink="/automatic-queue" class="hero__button hero__button--secondary">
+            Open Automated Queue
+          </a>
+        }
       </div>
     </div>
 
     <div class="hero__panel">
-      @for (card of spotlightCards; track card.title) {
+      @for (card of spotlightCards(); track card.title) {
         <a
           [routerLink]="card.route"
           class="spotlight-card"
@@ -79,7 +81,7 @@
     </div>
 
     <div class="workspace-grid">
-      @for (workspace of workspaces; track workspace.title) {
+      @for (workspace of workspaces(); track workspace.title) {
         <a
           [routerLink]="workspace.route"
           class="workspace-card"

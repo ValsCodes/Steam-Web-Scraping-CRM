@@ -1,115 +1,108 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 
 import {
+  ManualCheckAssetCheck,
+  ManualCheckAssetMatch,
   ManualCheckCriterion,
+  ManualCheckDescriptionMatch,
   ManualCheckProductResult,
   ManualCheckProductTrace,
 } from '../../models';
-import { ManualCheckMatchTreeComponent } from './manual-check-match-tree.component';
 
 export interface ManualCheckMatchesDialogData {
   productName: string;
   match: ManualCheckProductResult | null;
   criteria: ManualCheckCriterion[];
   trace: ManualCheckProductTrace | null;
+  isAdmin: boolean;
 }
+
+type ListingFilter = 'All' | 'Matches' | 'Unmatched';
 
 @Component({
   selector: 'steam-manual-check-matches-dialog',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButtonModule, MatDialogModule, ManualCheckMatchTreeComponent],
+  imports: [MatButtonModule, MatDialogModule],
   template: `
-    <h2 mat-dialog-title>{{ data.productName }}</h2>
+    <h2 mat-dialog-title>Listing Results · {{ data.productName }}</h2>
     <mat-dialog-content class="matches-dialog">
-      <div class="matches-dialog__summary">
-        @if (data.match) {
-          <strong>Matched · {{ data.match.matchedAssets.length }} asset{{ data.match.matchedAssets.length === 1 ? '' : 's' }}</strong>
-        } @else {
-          <strong>No matching assets</strong>
+      <div class="filters" role="group" aria-label="Filter listings">
+        @for (option of filters; track option.label) {
+          <button mat-stroked-button type="button" [attr.aria-pressed]="filter() === option.label"
+            (click)="filter.set(option.label)">{{ option.label }} ({{ option.count }})</button>
         }
-        <span>Cheapest checked: {{ formatCheapestPrice() }}</span>
+        @if (data.trace?.lowestCheckedPriceMinorUnits != null) {
+          <span>Cheapest checked: {{ formatPrice(data.trace!.lowestCheckedPriceMinorUnits, data.trace!.priceCurrencyCode) }}</span>
+        }
       </div>
 
-      @if (data.match) {
-      <steam-manual-check-match-tree
-        [assets]="data.match.matchedAssets"
-        [criteria]="data.criteria"
-        expandedByDefault="all" />
+      @if (listings.length && !data.trace?.checkedAssets?.length) {
+        <p>Only matches were saved for this check.</p>
       }
-
-      <details class="matches-dialog__advanced">
-        <summary>Advanced · all checked listings</summary>
-        @if (data.trace?.checkedAssets?.length) {
-          <div class="matches-dialog__assets">
-            @for (asset of data.trace!.checkedAssets; track asset.assetId + ':' + asset.classId + ':' + asset.instanceId) {
-              <article class="matches-dialog__asset">
-                <div class="matches-dialog__asset-heading">
-                  <div>
-                    <strong>{{ asset.marketName || ('Asset ' + asset.assetId) }}</strong>
-                    <small>{{ asset.appId }} / {{ asset.contextId }} / {{ asset.assetId }}</small>
-                  </div>
-                  <div class="matches-dialog__badges">
-                    <span [class.matches-dialog__badge--matched]="asset.matched">
-                      {{ asset.matched ? 'Matched' : 'No match' }}
-                    </span>
-                    <span>{{ formatAssetPrice(asset.priceMinorUnits, asset.priceCurrencyCode) }}</span>
-                    @if (asset.priceRangeMatched !== null && asset.priceRangeMatched !== undefined) {
-                      <span>{{ asset.priceRangeMatched ? 'Price in range' : 'Price outside range' }}</span>
+      @for (asset of visibleListings(); track asset) {
+        <details>
+          <summary>
+            <strong>{{ asset.marketName || data.productName || 'Unnamed listing' }}</strong>
+            <b>{{ formatPrice(asset.priceMinorUnits, asset.priceCurrencyCode) }}</b>
+            <span [class.match]="asset.matched">{{ asset.matched ? 'Match' : 'Unmatched' }}</span>
+            <small>{{ asset.reason }}</small>
+          </summary>
+          @if (asset.priceRangeMatched != null) {
+            <p>{{ asset.priceRangeMatched ? 'Price in range' : 'Price outside range' }}</p>
+          }
+          @if (data.isAdmin && asset.assetId) {
+            <small>App / context / asset: {{ asset.appId }} / {{ asset.contextId }} / {{ asset.assetId }} ·
+              Class / instance: {{ asset.classId }} / {{ asset.instanceId }}</small>
+          }
+          <dl>
+            @for (attribute of asset.descriptions; track $index) {
+              <div>
+                <dt>{{ attribute.name || 'Attribute' }}</dt>
+                <dd>{{ attribute.value }}</dd>
+                @if (isEvidence(attribute)) {
+                  <small>Matches a rule</small>
+                  @if (data.isAdmin) {
+                    @for (index of attribute.matchedCriterionIndexes; track $index) {
+                      <small>{{ criterionLabel(index) }}</small>
                     }
-                  </div>
-                </div>
-                @if (asset.descriptions.length) {
-                  <dl>
-                    @for (attribute of asset.descriptions; track $index) {
-                      <div>
-                        <dt>{{ attribute.name || 'Attribute' }}</dt>
-                        <dd>{{ attribute.value }}</dd>
-                        @if (attribute.matchedCriterionIndexes.length) {
-                          <small>Matched criteria: {{ formatCriterionIndexes(attribute.matchedCriterionIndexes) }}</small>
-                        }
-                      </div>
-                    }
-                  </dl>
-                } @else {
-                  <p>No Steam description attributes were returned for this listing.</p>
+                  }
                 }
-              </article>
+              </div>
+            } @empty {
+              <p>No attributes were saved for this listing.</p>
             }
-          </div>
-        } @else {
-          <p class="matches-dialog__fallback">
-            Detailed checked-listing data is unavailable. This run may predate advanced listing inspection.
-          </p>
-        }
-      </details>
+          </dl>
+        </details>
+      } @empty {
+        <p role="status">{{ listings.length ? 'No listings for this filter.' : 'No listing details are available for this check.' }}</p>
+      }
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-flat-button type="button" (click)="dialogRef.close()">Close</button>
     </mat-dialog-actions>
   `,
   styles: [`
-    .matches-dialog { min-width: min(42rem, 88vw); }
-    .matches-dialog__summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: 1rem; border-radius: .5rem; background: #f1f5f9; padding: .75rem; color: #334155; }
-    .matches-dialog__summary strong { color: #166534; }
-    .matches-dialog__advanced { margin-top: 1rem; border: 1px solid #cbd5e1; border-radius: .5rem; padding: .75rem; }
-    .matches-dialog__advanced summary { cursor: pointer; font-weight: 700; color: #334155; }
-    .matches-dialog__assets { display: grid; gap: .75rem; margin-top: .75rem; }
-    .matches-dialog__asset { border: 1px solid #e2e8f0; border-radius: .5rem; padding: .75rem; }
-    .matches-dialog__asset-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem; }
-    .matches-dialog__asset-heading > div:first-child { display: flex; flex-direction: column; gap: .2rem; }
-    .matches-dialog__asset-heading small { color: #64748b; }
-    .matches-dialog__badges { display: flex; flex-wrap: wrap; gap: .35rem; }
-    .matches-dialog__badges span { border-radius: 999px; background: #e2e8f0; padding: .2rem .55rem; font-size: .75rem; }
-    .matches-dialog__badges .matches-dialog__badge--matched { background: #dcfce7; color: #166534; }
-    .matches-dialog__asset dl { display: grid; gap: .5rem; margin: .75rem 0 0; }
-    .matches-dialog__asset dl div { border-top: 1px solid #f1f5f9; padding-top: .5rem; }
-    .matches-dialog__asset dt { font-size: .75rem; font-weight: 700; color: #475569; }
-    .matches-dialog__asset dd { margin: .15rem 0 0; overflow-wrap: anywhere; }
-    .matches-dialog__asset dl small { color: #2563eb; }
-    .matches-dialog__fallback { margin: .75rem 0 0; color: #64748b; }
+    .matches-dialog { min-width: min(42rem, 88vw); color: #334155; overflow-wrap: anywhere; }
+    .filters, summary { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+    .filters { margin-bottom: 1rem; }
+    .filters span { margin-left: auto; font-size: .85rem; }
+    .filters [aria-pressed="true"] { background: #dbeafe; color: #1e40af; }
+    details { margin-bottom: .5rem; border: 1px solid #cbd5e1; border-radius: .5rem; padding: .75rem; }
+    summary { cursor: pointer; }
+    summary::before { content: '▸'; }
+    details[open] summary::before { content: '▾'; }
+    summary strong { flex: 1 1 12rem; }
+    summary span { background: #f1f5f9; border-radius: 1rem; padding: .15rem .6rem; font-size: .8rem; }
+    summary .match { background: #dcfce7; color: #166534; }
+    summary small { flex-basis: 100%; }
+    dl { margin: .5rem 0 0; }
+    dl div { border-top: 1px solid #e2e8f0; padding: .35rem 0; }
+    dt { font-weight: 600; }
+    dd { margin: 0; }
+    dl small { display: block; color: #1e40af; }
     @media (max-width: 600px) { .matches-dialog { min-width: 0; } }
   `],
 })
@@ -117,31 +110,72 @@ export class ManualCheckMatchesDialogComponent {
   readonly data = inject<ManualCheckMatchesDialogData>(MAT_DIALOG_DATA);
   readonly dialogRef = inject<MatDialogRef<ManualCheckMatchesDialogComponent>>(MatDialogRef);
 
-  formatCheapestPrice(): string {
-    const price = this.data.trace?.lowestCheckedPriceMinorUnits;
-    if (price == null) {
-      return 'Price unavailable';
+  readonly listings = this.collectListings().map(asset => ({ ...asset, reason: this.reason(asset) }));
+  readonly matches = this.listings.filter(asset => asset.matched);
+  readonly unmatched = this.listings.filter(asset => !asset.matched);
+  readonly filters = [
+    { label: 'All', count: this.listings.length },
+    { label: 'Matches', count: this.matches.length },
+    { label: 'Unmatched', count: this.unmatched.length },
+  ] as const;
+  readonly filter = signal<ListingFilter>('All');
+  readonly visibleListings = computed(() => {
+    switch (this.filter()) {
+      case 'Matches': return this.matches;
+      case 'Unmatched': return this.unmatched;
+      case 'All': return this.listings;
     }
+  });
 
+  private collectListings(): ManualCheckAssetCheck[] {
+    const checked = this.data.trace?.checkedAssets ?? [];
+    const matches = checked.filter(asset => asset.matched);
+    const unmatched = checked.filter(asset => !asset.matched);
+
+    // Older runs may have saved only some checks. Consume each overlapping match once,
+    // including equally priced copies whose Steam IDs were removed by the API.
+    const remaining = [...matches];
+    for (const asset of this.data.match?.matchedAssets ?? []) {
+      const index = remaining.findIndex(item => asset.assetId && item.assetId
+        ? item.assetId === asset.assetId && item.appId === asset.appId && item.contextId === asset.contextId
+        : item.marketName === asset.marketName && item.priceMinorUnits === asset.priceMinorUnits);
+      if (index >= 0) {
+        remaining.splice(index, 1);
+      } else {
+        matches.push({ ...asset, matched: true });
+      }
+    }
+    return [...matches, ...unmatched];
+  }
+
+  isEvidence(attribute: ManualCheckDescriptionMatch): boolean {
+    return attribute.matchesRule === true || !!attribute.matchedCriterionIndexes?.length;
+  }
+
+  private reason(asset: ManualCheckAssetCheck): string {
+    const evidence = asset.descriptions?.find(attribute => this.isEvidence(attribute));
+    const label = [evidence?.name, evidence?.value].filter(Boolean).join(': ');
+    if (label) {
+      return asset.matched ? `Matched on ${label}` : `${label} matched a rule, but the full check failed.`;
+    }
+    if (asset.priceRangeMatched === false) return 'Price outside range';
+    if (asset.priceRangeMatched === true) return 'Price in range';
+    return 'Reason unavailable';
+  }
+
+  criterionLabel(index: number): string {
+    const rule = this.data.criteria[index];
+    const parts = [rule?.nameContains, rule?.valueContains].filter(Boolean);
+    return `Criterion ${index + 1}${parts.length ? ': ' + parts.join(' · ') : ''}`;
+  }
+
+  formatPrice(price: number | null | undefined, currency: string | null | undefined): string {
+    if (price == null) return 'Price unavailable';
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
-      currency: this.data.trace?.priceCurrencyCode || 'EUR',
+      currency: currency || 'EUR',
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     }).format(price / 100);
-  }
-
-  formatAssetPrice(priceMinorUnits: number | null | undefined, currencyCode: string | null | undefined): string {
-    if (priceMinorUnits == null) return 'Price unavailable';
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: currencyCode || 'EUR',
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(priceMinorUnits / 100);
-  }
-
-  formatCriterionIndexes(indexes: number[]): string {
-    return indexes.map((index) => index + 1).join(', ');
   }
 }

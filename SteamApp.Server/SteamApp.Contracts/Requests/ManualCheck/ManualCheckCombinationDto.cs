@@ -1,0 +1,8 @@
+namespace SteamApp.Contracts.ManualCheck;
+
+public sealed class ManualCheckCombinationDto
+{
+    public long GameId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public List<ManualCheckPresetCombinationTermWriteDto> Terms { get; set; } = [];
+}

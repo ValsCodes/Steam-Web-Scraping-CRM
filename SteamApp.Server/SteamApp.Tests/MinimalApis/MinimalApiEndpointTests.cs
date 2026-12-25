@@ -15,12 +15,110 @@ using SteamApp.Domain.Entities;
 using SteamApp.Domain.Enums;
 using SteamApp.Infrastructure.Persistence;
 using SteamApp.Tests.TestSupport;
+using SteamApp.WebAPI.Security;
 
 namespace SteamApp.Tests.MinimalApis;
 
 [TestFixture]
 public sealed class MinimalApiEndpointTests
 {
+    [Test]
+    public async Task Ratings_TwoAccountsAcrossUrls_ReplaceOnlyOwnVote()
+    {
+        await using var app = await MinimalApiTestApp.CreateAsync(db =>
+        {
+            TestDb.SeedBaseline(db);
+            db.GameUrlsProducts.Add(new GameUrlProducts { ProductId = 1, GameUrlId = 2 });
+            db.SaveChanges();
+        });
+        using var first = app.CreateClientWithScope(SecurityPolicies.UserScope);
+        using var second = app.CreateAdminClient("second");
+        const string path = "/api/my-ratings/1";
+        var unrated = (await first.GetFromJsonAsync<JsonElement[]>("/api/game-url-products/1"))!.Single();
+        Assert.That(unrated.GetProperty("communityAverage").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(unrated.GetProperty("voteCount").GetInt32(), Is.Zero);
+        Assert.That(unrated.GetProperty("myScore").ValueKind, Is.EqualTo(JsonValueKind.Null));
+
+        (await first.PutAsJsonAsync(path, new { score = 6, userId = "second" })).EnsureSuccessStatusCode();
+        (await first.PutAsJsonAsync(path, new { score = 6 })).EnsureSuccessStatusCode();
+        var response = await second.PutAsJsonAsync(path, new { score = 10 });
+        var summary = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.That(summary.GetProperty("communityAverage").GetDouble(), Is.EqualTo(8));
+        Assert.That(summary.GetProperty("voteCount").GetInt32(), Is.EqualTo(2));
+        Assert.That(summary.GetProperty("myScore").GetInt32(), Is.EqualTo(10));
+
+        (await first.PutAsJsonAsync(path, new { score = 8 })).EnsureSuccessStatusCode();
+        var rows = await first.GetFromJsonAsync<JsonElement[]>("/api/game-url-products/");
+        Assert.That(rows, Has.Length.EqualTo(2));
+        foreach (var row in rows!)
+        {
+            Assert.That(row.GetProperty("communityAverage").GetDouble(), Is.EqualTo(9));
+            Assert.That(row.GetProperty("voteCount").GetInt32(), Is.EqualTo(2));
+            Assert.That(row.GetProperty("myScore").GetInt32(), Is.EqualTo(8));
+            Assert.That(row.GetProperty("isFavorite").GetBoolean(), Is.False);
+        }
+        var other = (await second.GetFromJsonAsync<JsonElement[]>("/api/game-url-products/2"))!.Single();
+        Assert.That(other.GetProperty("myScore").GetInt32(), Is.EqualTo(10));
+    }
+
+    [Test]
+    public async Task Ratings_InvalidOrUnauthorizedVotes_DoNotCreateRows()
+    {
+        await using var app = await MinimalApiTestApp.CreateAsync(TestDb.SeedBaseline);
+        using var anonymous = app.CreateClientWithoutAuth();
+        const string path = "/api/my-ratings/1";
+        Assert.That((await anonymous.PutAsJsonAsync(path, new { score = 1 })).StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+        foreach (var score in new[] { 0, 11, 6.5 })
+        {
+            Assert.That((await app.Client.PutAsJsonAsync(path, new { score })).StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        }
+        Assert.That((await app.Client.PutAsJsonAsync("/api/my-ratings/2", new { score = 1 })).StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        using var scope = app.App.Services.CreateScope();
+        Assert.That(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().ProductVotes, Is.Empty);
+    }
+
+    [Test]
+    public async Task Catalog_InactiveProduct_IsHiddenFromRegularAccountsAndAvailableToAdmins()
+    {
+        await using var app = await MinimalApiTestApp.CreateAsync(db =>
+        {
+            TestDb.SeedBaseline(db);
+            db.GameUrlsProducts.Add(new GameUrlProducts { ProductId = 2, GameUrlId = 2 });
+            db.SaveChanges();
+        });
+        using var regular = app.CreateClientWithScope(SecurityPolicies.UserScope);
+        using var admin = app.CreateAdminClient();
+        Assert.That((await regular.GetAsync("/api/products/2")).StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        Assert.That((await admin.GetAsync("/api/products/2")).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var hidden = await regular.GetFromJsonAsync<JsonElement[]>("/api/game-url-products/2");
+        var management = await admin.GetFromJsonAsync<JsonElement[]>("/api/game-url-products/2");
+        Assert.That(hidden, Is.Empty);
+        Assert.That(management!.Single().GetProperty("isActive").GetBoolean(), Is.False);
+        var invalid = await regular.PutAsJsonAsync("/api/my-favorites/2", new { productIds = Array.Empty<long>(), isFavorite = true });
+        Assert.That(invalid.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        using var anonymous = app.CreateClientWithoutAuth();
+        var unauthorized = await anonymous.PutAsJsonAsync("/api/my-favorites/1", new { productIds = new[] { 1 }, isFavorite = true });
+        Assert.That(unauthorized.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+    }
+
+    [TestCase("PUT", "/api/products/1")]
+    [TestCase("POST", "/api/game-url-products/")]
+    [TestCase("DELETE", "/api/game-url-products/1/1")]
+    [TestCase("PUT", "/api/game-url-products/1/bulk")]
+    [TestCase("PATCH", "/api/game-url-products/1/bulk")]
+    public async Task CatalogChanges_RegularUserIsForbidden(string method, string path)
+    {
+        await using var app = await MinimalApiTestApp.CreateAsync(TestDb.SeedBaseline);
+        using var client = app.CreateClientWithScope(SecurityPolicies.UserScope);
+        using var request = new HttpRequestMessage(new HttpMethod(method), path)
+        {
+            Content = JsonContent.Create(new { productId = 1, gameUrlId = 1, productIds = new[] { 1 } })
+        };
+
+        using var response = await client.SendAsync(request);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+    }
+
     [TestCase("/api/games/")]
     [TestCase("/api/game-urls/")]
     [TestCase("/api/scraping-modes/")]

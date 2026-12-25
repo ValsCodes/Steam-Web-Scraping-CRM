@@ -24,7 +24,7 @@ describe('GameUrlProductService', () => {
     });
 
     const request = http.expectOne((candidate) =>
-      candidate.url.endsWith('/api/game-url-products/4/7/current-stock'));
+      candidate.url.endsWith('/api/my-inventory/4/7/current-stock'));
     expect(request.request.method).toBe('PUT');
     expect(request.request.body).toEqual({ currentStock: -12 });
     request.flush({ currentStock: -12 });
@@ -33,14 +33,14 @@ describe('GameUrlProductService', () => {
   it('increments and decrements current stock through dedicated patch endpoints', () => {
     service.incrementCurrentStock(4, 7).subscribe();
     const increment = http.expectOne((candidate) =>
-      candidate.url.endsWith('/api/game-url-products/4/7/current-stock/increment'));
+      candidate.url.endsWith('/api/my-inventory/4/7/current-stock/increment'));
     expect(increment.request.method).toBe('PATCH');
     expect(increment.request.body).toEqual({});
     increment.flush({ currentStock: 1 });
 
     service.decrementCurrentStock(4, 7).subscribe();
     const decrement = http.expectOne((candidate) =>
-      candidate.url.endsWith('/api/game-url-products/4/7/current-stock/decrement'));
+      candidate.url.endsWith('/api/my-inventory/4/7/current-stock/decrement'));
     expect(decrement.request.method).toBe('PATCH');
     decrement.flush({ currentStock: 0 });
   });
@@ -51,7 +51,7 @@ describe('GameUrlProductService', () => {
     });
 
     const request = http.expectOne((candidate) =>
-      candidate.url.endsWith('/api/game-url-products/4/7/current-stock/history'));
+      candidate.url.endsWith('/api/my-inventory/4/7/current-stock/history'));
     expect(request.request.method).toBe('GET');
     expect(request.request.params.get('page')).toBe('2');
     expect(request.request.params.get('pageSize')).toBe('25');

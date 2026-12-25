@@ -39,6 +39,27 @@ public sealed class ManualChecksControllerTests
         data.Verify(x => x.GetRunHistoryAsync("test-user", request, It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ContinueRun_StoredSettings_UsesCurrentRoleBeforeEnqueuing(bool admin)
+    {
+        var data = new Mock<IManualCheckDataService>();
+        var queue = new Mock<IManualCheckQueue>();
+        var controller = Controller(data, queue);
+        if (admin)
+        {
+            ((ClaimsIdentity)controller.User.Identity!).AddClaim(new Claim(ClaimTypes.Role, SecurityPolicies.AdminRole));
+        }
+        data.Setup(x => x.ContinueAsync(12, false, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ManualCheckRequestException(StatusCodes.Status403Forbidden, "Restricted settings."));
+        data.Setup(x => x.ContinueAsync(12, true, It.IsAny<CancellationToken>())).ReturnsAsync(Summary(12));
+        queue.Setup(x => x.EnqueueAsync(12, It.IsAny<CancellationToken>())).Returns(ValueTask.CompletedTask);
+
+        var result = await controller.ContinueRun(12);
+        Assert.That((result as ObjectResult)?.StatusCode, Is.EqualTo(admin ? 202 : 403));
+        queue.Verify(x => x.EnqueueAsync(12, It.IsAny<CancellationToken>()), admin ? Times.Once() : Times.Never());
+    }
+
     [Test]
     public async Task GetRunHistory_InvalidRangeOrMissingUser_DoesNotQueryHistory()
     {
@@ -90,6 +111,7 @@ public sealed class ManualChecksControllerTests
         queue.Setup(x => x.EnqueueAsync(55, It.IsAny<CancellationToken>()))
             .Returns(ValueTask.CompletedTask);
         var controller = Controller(data, queue);
+        ((ClaimsIdentity)controller.User.Identity!).AddClaim(new Claim(ClaimTypes.Role, SecurityPolicies.AdminRole));
 
         var result = await controller.CreateRun(
             new ManualCheckRunRequestDto
@@ -110,13 +132,36 @@ public sealed class ManualChecksControllerTests
     }
 
     [Test]
+    public async Task CreateRun_UserOverrides_RejectsBeforeCreatingOrEnqueuing()
+    {
+        var data = new Mock<IManualCheckDataService>();
+        var queue = new Mock<IManualCheckQueue>();
+        var controller = Controller(data, queue);
+        ManualCheckRunRequestDto[] forbidden =
+        [
+            new() { GameUrlId = 8, PresetId = 4, BypassCache = true },
+            new() { GameUrlId = 8, PrivateTemplate = new() },
+            new() { GameUrlId = 8, PresetCombination = new() { ListingLimit = 30 } },
+            new() { GameUrlId = 8, PresetCombination = new() { PriceRange = new() } },
+            new() { GameUrlId = 8, PresetCombination = new() { CooldownMinutes = 2 } }
+        ];
+        foreach (var request in forbidden)
+        {
+            var result = await controller.CreateRun(request);
+            Assert.That((result as ObjectResult)?.StatusCode, Is.EqualTo(403));
+        }
+        data.VerifyNoOtherCalls();
+        queue.VerifyNoOtherCalls();
+    }
+
+    [Test]
     public async Task CreateRun_PresetCombination_PassesAuthenticatedUserAndRecipeToTheService()
     {
         var data = new Mock<IManualCheckDataService>();
         var queue = new Mock<IManualCheckQueue>();
         var combination = new ManualCheckPresetCombinationWriteDto
         {
-            ListingLimit = 20,
+            ListingLimit = 10,
             Terms =
             [
                 new ManualCheckPresetCombinationTermWriteDto { PresetId = 4 },
@@ -209,6 +254,135 @@ public sealed class ManualChecksControllerTests
         data.Verify(x => x.DeletePresetAsync("test-user", 9, It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task GetRun_OnlyAdminsReceiveListingDiagnostics(bool admin)
+    {
+        var data = new Mock<IManualCheckDataService>();
+        var controller = Controller(data, new Mock<IManualCheckQueue>());
+        if (admin)
+        {
+            ((ClaimsIdentity)controller.User.Identity!).AddClaim(new Claim(ClaimTypes.Role, SecurityPolicies.AdminRole));
+        }
+        var attributes = new List<ManualCheckDescriptionMatchDto>
+        {
+            new() { Name = "Wear", Value = "New", MatchedCriterionIndexes = [2] }
+        };
+        var detail = new ManualCheckRunDetailDto
+        {
+            CorrelationId = "internal",
+            Setup = new ManualCheckSetupDto
+            {
+                Criteria = [new ManualCheckCriterionDto { ValueContains = "Restricted" }],
+                BypassCache = true
+            },
+            Results = new ManualCheckRunResultsDto
+            {
+                Errors = [new ManualCheckProductErrorDto { Error = "sensitive", ErrorType = "InvalidOperationException", HttpStatusCode = 502 }],
+                ProductTraces = [new ManualCheckProductTraceDto
+                {
+                    SteamApiResultJson = "{}",
+                    MatchEvaluated = true,
+                    DurationMilliseconds = 21,
+                    CheckedAssets = [new ManualCheckAssetCheckDto
+                    {
+                        AssetId = "asset", AppId = "app", ContextId = "context", ClassId = "class",
+                        InstanceId = "instance", IconUrl = "icon", MarketName = "Hat", Matched = true,
+                        PriceMinorUnits = 95, Descriptions = attributes
+                    }]
+                }],
+                Matches = [new ManualCheckProductResultDto
+                {
+                    MatchedAssets = [new ManualCheckAssetMatchDto
+                    {
+                        AssetId = "asset", AppId = "app", ContextId = "context", ClassId = "class",
+                        InstanceId = "instance", IconUrl = "icon", MarketName = "Hat",
+                        PriceMinorUnits = 95, Descriptions = attributes
+                    }]
+                }]
+            }
+        };
+        data.Setup(x => x.GetRunAsync(12, It.IsAny<CancellationToken>())).ReturnsAsync(detail);
+
+        var result = (OkObjectResult)await controller.GetRun(12);
+        var trace = ((ManualCheckRunDetailDto)result.Value!).Results.ProductTraces.Single();
+        Assert.That(trace.SteamApiResultJson, Is.EqualTo(admin ? "{}" : null));
+        Assert.That(detail.CorrelationId, Is.EqualTo(admin ? "internal" : string.Empty));
+        Assert.That(trace.DurationMilliseconds, Is.EqualTo(admin ? 21 : (long?)null));
+        var listing = trace.CheckedAssets.Single();
+        var match = detail.Results.Matches.Single().MatchedAssets.Single();
+        Assert.That(listing.Matched, Is.True);
+        Assert.That(listing.MarketName, Is.EqualTo("Hat"));
+        Assert.That(match.PriceMinorUnits, Is.EqualTo(95));
+        string[] identifiers = admin ? ["app", "context", "asset", "class", "instance", "icon"] : ["", "", "", "", "", ""];
+        Assert.That(new[] { listing.AppId, listing.ContextId, listing.AssetId, listing.ClassId, listing.InstanceId, listing.IconUrl }, Is.EqualTo(identifiers));
+        Assert.That(new[] { match.AppId, match.ContextId, match.AssetId, match.ClassId, match.InstanceId, match.IconUrl }, Is.EqualTo(identifiers));
+        foreach (var attribute in new[] { listing.Descriptions.Single(), match.Descriptions.Single() })
+        {
+            Assert.That(attribute.Value, Is.EqualTo("New"));
+            Assert.That(attribute.MatchedCriterionIndexes.Count, Is.EqualTo(admin ? 1 : 0));
+            Assert.That(attribute.MatchesRule || attribute.MatchedCriterionIndexes.Count > 0, Is.True);
+        }
+        Assert.That(trace.MatchEvaluated, Is.True);
+        Assert.That(detail.Setup.Criteria.Count, Is.EqualTo(admin ? 1 : 0));
+        Assert.That(detail.Setup.BypassCache, Is.EqualTo(admin));
+        var error = detail.Results.Errors.Single();
+        Assert.That(error.Error, Is.EqualTo(admin ? "sensitive" : "The product could not be checked."));
+        Assert.That(error.HttpStatusCode, Is.EqualTo(admin ? 502 : (int?)null));
+    }
+
+    [TestCase(nameof(ManualChecksController.GetConditionOperators))]
+    [TestCase(nameof(ManualChecksController.CreatePreset))]
+    [TestCase(nameof(ManualChecksController.UpdatePreset))]
+    [TestCase(nameof(ManualChecksController.DeletePreset))]
+    [TestCase(nameof(ManualChecksController.ClonePreset))]
+    [TestCase(nameof(ManualChecksController.UpdateListingLimit))]
+    public void ManualCheckConfiguration_RequiresAdminPolicy(string action)
+    {
+        var policies = typeof(ManualChecksController).GetMethod(action)!
+            .GetCustomAttributes(typeof(AuthorizeAttribute), true)
+            .Cast<AuthorizeAttribute>().Select(x => x.Policy);
+
+        Assert.That(policies, Does.Contain(SecurityPolicies.AdminOnly));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task GetPresets_RegularAccount_OnlyReceivesRunnableReferences(bool admin)
+    {
+        var data = new Mock<IManualCheckDataService>();
+        var controller = Controller(data, new Mock<IManualCheckQueue>());
+        if (admin)
+        {
+            ((ClaimsIdentity)controller.User.Identity!).AddClaim(new Claim(ClaimTypes.Role, SecurityPolicies.AdminRole));
+        }
+        data.Setup(x => x.GetPresetsAsync("test-user", 440, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new ManualCheckPresetDto
+            {
+                Id = 9,
+                GameId = 440,
+                CanEdit = true,
+                CanClone = true,
+                Criteria = [new ManualCheckCriterionDto { ValueContains = "Restricted" }]
+            }]);
+
+        var result = (OkObjectResult)await controller.GetPresets(440);
+        var preset = ((IReadOnlyList<ManualCheckPresetDto>)result.Value!).Single();
+        Assert.That(preset.Criteria.Count, Is.EqualTo(admin ? 1 : 0));
+        Assert.That(preset.CanEdit, Is.EqualTo(admin));
+        Assert.That(preset.CanClone, Is.EqualTo(admin));
+    }
+
+    [Test]
+    public void AutomaticQueues_RequireAdminPolicy()
+    {
+        var policies = typeof(AutomaticCheckQueuesController)
+            .GetCustomAttributes(typeof(AuthorizeAttribute), true)
+            .Cast<AuthorizeAttribute>().Select(x => x.Policy);
+
+        Assert.That(policies, Does.Contain(SecurityPolicies.AdminOnly));
+    }
+
     [Test]
     public async Task DetailAndRerunUseTheHistoryRunId()
     {
@@ -216,7 +390,7 @@ public sealed class ManualChecksControllerTests
         var queue = new Mock<IManualCheckQueue>();
         data.Setup(x => x.GetRunAsync(12, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ManualCheckRunDetailDto { Id = 12, PresetName = "Historical" });
-        data.Setup(x => x.RerunAsync(12, It.IsAny<CancellationToken>()))
+        data.Setup(x => x.RerunAsync(12, false, It.IsAny<CancellationToken>()))
             .ReturnsAsync(Summary(13));
         queue.Setup(x => x.EnqueueAsync(13, It.IsAny<CancellationToken>()))
             .Returns(ValueTask.CompletedTask);
@@ -270,7 +444,7 @@ public sealed class ManualChecksControllerTests
                 CheckedProducts = 2,
                 TotalProducts = 5
             });
-        data.Setup(x => x.ContinueAsync(12, It.IsAny<CancellationToken>()))
+        data.Setup(x => x.ContinueAsync(12, false, It.IsAny<CancellationToken>()))
             .ReturnsAsync(Summary(12));
         queue.Setup(x => x.TryPause(12)).Returns(true);
         queue.Setup(x => x.EnqueueAsync(12, It.IsAny<CancellationToken>()))

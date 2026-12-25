@@ -4,7 +4,7 @@ import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dial
 import { of, throwError } from 'rxjs';
 
 import { ManualCheckRunDetail } from '../../models';
-import { ExternalLinkDisclosureService, ManualCheckService } from '../../services';
+import { AuthService, ExternalLinkDisclosureService, ManualCheckService } from '../../services';
 import { ManualCheckSteamResultDialogComponent } from './manual-check-steam-result-dialog.component';
 import { ManualCheckMatchesDialogComponent } from './manual-check-matches-dialog.component';
 import {
@@ -144,6 +144,7 @@ describe('ManualCheckTraceDialogComponent', () => {
     await TestBed.configureTestingModule({
       imports: [ManualCheckTraceDialogComponent],
       providers: [
+        { provide: AuthService, useValue: { getCurrentUser: () => ({ isAdmin: true }) } },
         { provide: ManualCheckService, useValue: service },
         { provide: ExternalLinkDisclosureService, useValue: externalLinks },
         { provide: MatDialogRef, useValue: jasmine.createSpyObj('MatDialogRef', ['close']) },
@@ -182,6 +183,16 @@ describe('ManualCheckTraceDialogComponent', () => {
     expect(text).toContain('1m 9s');
     expect(text).toContain('AND NOT');
     expect(text).toContain('Steam data: 20-minute cache allowed.');
+  });
+
+  it('hides the preset expression and Steam cache settings from regular users', () => {
+    spyOn(TestBed.inject(AuthService), 'getCurrentUser').and.returnValue(null);
+    dialogData = { detail, initialView: 'setup' };
+    createComponent();
+    const text = fixture.nativeElement.textContent;
+    expect(text).not.toContain('Steam data:');
+    expect(text).not.toContain('Saved expression');
+    expect(text).not.toContain('Cooldown between checks:');
   });
 
   it('renders the saved nested setup expression', () => {
@@ -320,6 +331,17 @@ describe('ManualCheckTraceDialogComponent', () => {
       ManualCheckSteamResultDialogComponent,
       jasmine.objectContaining({ data: productTrace }),
     );
+  });
+
+  it('counts saved product matches when historical checks have no traces', () => {
+    dialogData = {
+      detail: { ...detail, results: { ...detail.results, matches: [matchedResult], productTraces: [] } },
+      initialView: 'results',
+    };
+    createComponent();
+
+    expect(fixture.nativeElement.textContent).toContain('Checks (1)');
+    expect(fixture.nativeElement.textContent).toContain('Listing Results');
   });
 
   it('opens all historical matches with the snapshotted criteria and matching trace', () => {

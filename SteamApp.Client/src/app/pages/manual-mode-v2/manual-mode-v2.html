@@ -6,10 +6,11 @@
             control is needed.
         </p>
     </header>
-
-    <div class="mb-4 rounded-md border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-700" role="status">
+      
+    <!-- <div class="mb-4 rounded-md border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-700" role="status">
         {{ automationUsageText }}
-    </div>
+    </div> -->
+    
 
     <div class="grid grid-cols-1 gap-6 xl:grid-cols-[380px_minmax(0,1fr)]">
         <!-- Left Rail -->
@@ -72,7 +73,7 @@
                             <div class="grid grid-cols-2 gap-2">
                                 <button class="button button-small-success" (click)="automatedCheckButtonClicked()"
                                     [disabled]="!isAutomatedCheckEligible(selectedGameUrl) || automatedRunActive || automationUnavailable">
-                                    Check All
+                                    Automated Check
                                 </button>
 
                                 <button class="button button-small-primary"
@@ -277,7 +278,7 @@
                         <span>· Top {{ automatedRun.setup.listingLimit }} cheapest listings per product</span>
                     </p>
                 </div>
-                @if (automatedRun.status === 'Paused') {
+                @if (isAdmin && automatedRun.status === 'Paused') {
                 <div class="mt-3 flex flex-wrap items-end gap-3">
                     <label class="flex flex-col gap-1 text-xs font-medium text-slate-700">
                         <span>Change Top X for remaining products</span>
@@ -390,7 +391,7 @@
 
                         <div>
                             <label for="manual-mode-filter-rating"
-                                class="mb-1 block text-sm font-medium text-slate-700">Rating</label>
+                                class="mb-1 block text-sm font-medium text-slate-700">Minimum community rating</label>
                             <select id="manual-mode-filter-rating" name="manualModeFilterRating"
                                 class="w-full rounded border border-slate-300 px-3 py-2"
                                 [formControl]="searchByRatingFilterControl">
@@ -507,7 +508,21 @@
                             (click)="automatedCheckSelectedProducts()">
                             Check selected ({{ selectedProductCount }})
                         </button>
+                        <button type="button" class="button button-small-success" [attr.aria-pressed]="favoritesOnly"
+                            (click)="toggleFavoritesFilter()">
+                            {{ favoritesOnly ? 'Show all' : '★ My favorites' }} ({{ eligibleFavorites.length }})
+                        </button>
+                        <button type="button" class="button button-small-success"
+                            [disabled]="eligibleFavorites.length === 0 || savingFavorites" (click)="openFavorites()">
+                            Open favorites
+                        </button>
                         @if (selectedProductCount > 0) {
+                        <button type="button" class="button button-small-success" [disabled]="savingFavorites"
+                            (click)="saveFavorites(true)">Star selected</button>
+                        <button type="button" class="button button-small-danger" [disabled]="savingFavorites"
+                            (click)="saveFavorites(false)">Unstar selected</button>
+                        }
+                        @if (isAdmin && selectedProductCount > 0) {
                         <button type="button" class="button button-small-danger"
                             [disabled]="productRelationUpdatingIds.size > 0"
                             (click)="removeSelectedProductsFromGameUrl()">
@@ -518,6 +533,12 @@
                 </div>
 
                 <div class="p-4">
+                    @if (ratingError) {
+                    <p role="alert" class="mb-3 text-sm text-red-800">{{ ratingError }}</p>
+                    }
+                    @if (favoriteError) {
+                    <p role="alert" class="mb-3 text-sm text-red-800">{{ favoriteError }}</p>
+                    }
                     @if (productRelationError) {
                     <p role="alert" class="mb-3 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
                         {{ productRelationError }}
@@ -549,17 +570,27 @@
                                         (click)="setProductSelected(product.productId, $any($event.target).checked, $event.shiftKey)" />
                                     Select
                                 </label>
+                                <button type="button" class="ml-auto text-2xl leading-none disabled:opacity-50"
+                                    [class.text-amber-600]="product.isFavorite"
+                                    [attr.aria-label]="'Favorite ' + product.productName"
+                                    [attr.aria-pressed]="!!product.isFavorite"
+                                    [disabled]="savingFavorites || !product.isActive || isProductRemoved(product.productId)"
+                                    (click)="saveFavorites(!product.isFavorite, product)">
+                                    {{ product.isFavorite ? '★' : '☆' }}
+                                </button>
                                 <button type="button" mat-icon-button [matMenuTriggerFor]="productAutomatedActionsMenu"
                                     aria-label="Product actions">
                                     <mat-icon>more_horiz</mat-icon>
                                 </button>
                                 <mat-menu #productAutomatedActionsMenu="matMenu" xPosition="before"
                                     panelClass="table-actions-menu">
-                                    <button type="button" mat-menu-item
-                                        [disabled]="isProductRemoved(product.productId) || isProductRelationUpdating(product.productId)"
-                                        (click)="openProductEditor(product)">
-                                        Edit product
-                                    </button>
+                                    @if (isAdmin) {
+                                        <button type="button" mat-menu-item
+                                            [disabled]="isProductRemoved(product.productId) || isProductRelationUpdating(product.productId)"
+                                            (click)="openProductEditor(product)">
+                                            Edit product
+                                        </button>
+                                    }
                                     <button type="button" mat-menu-item
                                         [disabled]="automatedRunActive || automationUnavailable || isProductRemoved(product.productId)"
                                         (click)="automatedCheckProduct(product)">
@@ -571,28 +602,24 @@
                                         View Steam API result
                                     </button>
                                     }
-                                    @if (canInspectAutomatedListings(product.productId)) {
                                     <button type="button" mat-menu-item
-                                        (click)="openAutomatedMatches(product.productId)">
-                                        Inspect checked listings
-                                    </button>
-                                    }
-                                    <button type="button" mat-menu-item
-                                        [disabled]="isProductRemoved(product.productId)"
+                                        [disabled]="!product.isActive || isStockUpdating(product.productId) || isProductRemoved(product.productId)"
                                         (click)="openAdvancedStock(product)">
-                                        Advanced Stock
+                                        My Inventory
                                     </button>
-                                    <button type="button" mat-menu-item
-                                        [disabled]="isProductRelationUpdating(product.productId) || selectedGameUrl?.id !== product.gameUrlId"
-                                        (click)="toggleGameUrlProduct(product)">
-                                        @if (isProductRelationUpdating(product.productId)) {
-                                        Saving...
-                                        } @else if (isProductRemoved(product.productId)) {
-                                        Re-add to Game URL
-                                        } @else {
-                                        Remove from Game URL
-                                        }
-                                    </button>
+                                    @if (isAdmin) {
+                                        <button type="button" mat-menu-item
+                                            [disabled]="isProductRelationUpdating(product.productId) || selectedGameUrl?.id !== product.gameUrlId"
+                                            (click)="toggleGameUrlProduct(product)">
+                                            @if (isProductRelationUpdating(product.productId)) {
+                                            Saving...
+                                            } @else if (isProductRemoved(product.productId)) {
+                                            Re-add to Game URL
+                                            } @else {
+                                            Remove from Game URL
+                                            }
+                                        </button>
+                                    }
                                 </mat-menu>
                             </div>
 
@@ -610,12 +637,27 @@
                                 </span>
                                 }
 
-                                @if (product.rating !== null) {
-                                <span class="mt-2 text-sm text-slate-600">
-                                    Rating: {{ product.rating }} ⭐
-                                </span>
-                                }
                             </a>
+
+                            <div class="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-700">
+                                @if (product.communityAverage != null) {
+                                <span>Community {{ product.communityAverage | number:'1.0-2' }}/10
+                                    ({{ product.voteCount }} {{ product.voteCount === 1 ? 'vote' : 'votes' }})</span>
+                                } @else {
+                                <span>Unrated</span>
+                                }
+                                <label>Your rating
+                                    <select #score class="rounded border border-slate-300 bg-white p-1"
+                                        [attr.aria-label]="'Your rating for ' + product.productName"
+                                        [disabled]="savingRatingId !== null || !product.isActive || isProductRemoved(product.productId)"
+                                        (change)="saveRating(product, +score.value); score.value = product.myScore?.toString() ?? ''">
+                                        <option value="" disabled [selected]="product.myScore == null">Rate</option>
+                                        @for (rating of ratingOptions; track rating) {
+                                        <option [value]="rating" [selected]="product.myScore === rating">{{ rating }}</option>
+                                        }
+                                    </select>
+                                </label>
+                            </div>
 
                             @if (getAutomatedProductOutcome(product.productId); as outcome) {
                             <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold">
@@ -632,12 +674,9 @@
                             <span class="mt-1 line-clamp-2 text-xs text-red-700">
                                 {{ failure.error }}
                             </span>
-                            } @else if (getAutomatedMatch(product.productId); as match) {
-                            <steam-manual-check-match-tree
-                                [assets]="match.matchedAssets"
-                                [criteria]="automatedRun ? automatedRun.setup.criteria : []"
-                                expandedByDefault="first"
-                                [maxMatches]="2" />
+                            } @else if (canInspectAutomatedListings(product.productId)) {
+                            <button mat-stroked-button type="button" class="mt-2"
+                                (click)="openAutomatedMatches(product.productId)">Listing Results</button>
                             }
 
                             @if (getAutomatedPriceTrace(product.productId); as priceTrace) {
@@ -654,17 +693,17 @@
                             }
 
                             <div class="mt-3 flex items-center justify-between gap-3 border-t border-slate-200 pt-3">
-                                <span class="text-xs font-semibold text-slate-600">Current stock</span>
+                                <span class="text-xs font-semibold text-slate-600">My Inventory</span>
                                 <div class="flex items-center gap-2" aria-label="Current stock controls">
                                     <button type="button" class="button button-small-primary min-w-8 px-2"
-                                        [disabled]="isStockUpdating(product.productId) || isProductRemoved(product.productId)"
+                                        [disabled]="!product.isActive || isStockUpdating(product.productId) || isProductRemoved(product.productId)"
                                         [attr.aria-label]="'Decrease stock for ' + product.productName"
                                         (click)="decrementCurrentStock(product)">−</button>
                                     <strong class="min-w-10 text-center text-sm text-slate-800" aria-live="polite">
                                         {{ product.currentStock }}
                                     </strong>
                                     <button type="button" class="button button-small-primary min-w-8 px-2"
-                                        [disabled]="isStockUpdating(product.productId) || isProductRemoved(product.productId)"
+                                        [disabled]="!product.isActive || isStockUpdating(product.productId) || isProductRemoved(product.productId)"
                                         [attr.aria-label]="'Increase stock for ' + product.productName"
                                         (click)="incrementCurrentStock(product)">+</button>
                                 </div>

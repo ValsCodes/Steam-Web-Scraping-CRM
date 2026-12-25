@@ -40,6 +40,7 @@ public sealed class ManualChecksController(
             }));
     }
 
+    [Authorize(Policy = SecurityPolicies.AdminOnly)]
     [HttpGet("condition-operators")]
     public async Task<IActionResult> GetConditionOperators(CancellationToken cancellationToken = default)
     {
@@ -58,7 +59,17 @@ public sealed class ManualChecksController(
             if (userId is null) return Unauthorized();
             if (gameUrlId.HasValue &&
                 !await dataService.UserOwnsGameUrlAsync(userId, gameUrlId.Value, cancellationToken)) return NotFound();
-            return Ok(await dataService.GetPresetsAsync(userId, gameId, gameUrlId, cancellationToken));
+            var presets = await dataService.GetPresetsAsync(userId, gameId, gameUrlId, cancellationToken);
+            if (!User.IsInRole(SecurityPolicies.AdminRole))
+            {
+                foreach (var preset in presets)
+                {
+                    preset.Criteria = [];
+                    preset.CanEdit = false;
+                    preset.CanClone = false;
+                }
+            }
+            return Ok(presets);
         }
         catch (ManualCheckRequestException exception)
         {
@@ -70,6 +81,7 @@ public sealed class ManualChecksController(
         }
     }
 
+    [Authorize(Policy = SecurityPolicies.AdminOnly)]
     [HttpPost("presets")]
     public async Task<IActionResult> CreatePreset(
         [FromBody] ManualCheckPresetWriteDto input,
@@ -93,6 +105,7 @@ public sealed class ManualChecksController(
         }
     }
 
+    [Authorize(Policy = SecurityPolicies.AdminOnly)]
     [HttpPut("presets/{id:long}")]
     public async Task<IActionResult> UpdatePreset(
         long id,
@@ -117,6 +130,7 @@ public sealed class ManualChecksController(
         }
     }
 
+    [Authorize(Policy = SecurityPolicies.AdminOnly)]
     [HttpDelete("presets/{id:long}")]
     public async Task<IActionResult> DeletePreset(
         long id,
@@ -140,6 +154,7 @@ public sealed class ManualChecksController(
         }
     }
 
+    [Authorize(Policy = SecurityPolicies.AdminOnly)]
     [HttpPost("presets/{id:long}/clone")]
     public async Task<IActionResult> ClonePreset(long id, CancellationToken cancellationToken = default)
     {
@@ -156,6 +171,35 @@ public sealed class ManualChecksController(
         }
     }
 
+    [HttpGet("combinations")]
+    public async Task<IActionResult> GetCombinations([FromQuery] long gameId, CancellationToken cancellationToken)
+    {
+        var userId = User.GetUserId();
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+        return Ok(await dataService.GetCombinationsAsync(userId, gameId, cancellationToken));
+    }
+
+    [HttpPost("combinations")]
+    public async Task<IActionResult> SaveCombination([FromBody] ManualCheckCombinationDto input, CancellationToken cancellationToken)
+    {
+        var userId = User.GetUserId();
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+        try
+        {
+            return Ok(await dataService.SaveCombinationAsync(userId, input, cancellationToken));
+        }
+        catch (ManualCheckRequestException exception)
+        {
+            return Problem(statusCode: exception.StatusCode, title: "Unable to save combination", detail: exception.Message);
+        }
+    }
+
     [HttpPost("runs")]
     [EnableRateLimiting(SecurityPolicies.ExpensiveApiRateLimit)]
     public async Task<IActionResult> CreateRun(
@@ -167,20 +211,41 @@ public sealed class ManualChecksController(
             var userId = User.GetUserId();
             if (userId is null) return Unauthorized();
             await EnsureAutomationAccessAsync(cancellationToken);
-            var run = input.PrivateTemplate is null
-                ? await dataService.CreateRunAsync(
+            var combination = input.PresetCombination;
+            if (!User.IsInRole(SecurityPolicies.AdminRole) &&
+                (input.PrivateTemplate is not null || input.BypassCache ||
+                (combination is not null && (combination.ListingLimit != ManualCheckDefaults.ListingLimit ||
+                    combination.PriceRange is not null || combination.CooldownMinutes.HasValue || combination.CooldownSeconds.HasValue))))
+            {
+                return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Choose existing presets without overrides.");
+            }
+            ManualCheckRunSummaryDto run;
+            if (input.FavoritesOnly || input.PrivateTemplate is not null)
+            {
+                if (input.FavoritesOnly && input.ProductIds is not null)
+                {
+                    return Problem(statusCode: 400, title: "Choose favorites or an explicit product selection.");
+                }
+                var ids = input.FavoritesOnly
+                    ? await dataService.GetFavoriteProductIdsAsync(userId, input.GameUrlId, cancellationToken)
+                    : input.ProductIds;
+                var setup = await dataService.PrepareRunSetupAsync(
                     userId, input.GameUrlId, input.PresetId, input.PresetCombination,
-                    input.BypassCache, input.ProductIds, cancellationToken)
-                : await dataService.CreateRunFromSetupAsync(
-                    await dataService.PrepareRunSetupAsync(
-                        userId, input.GameUrlId, input.PresetId, input.PresetCombination,
-                        input.PrivateTemplate, input.BypassCache, input.ProductIds, cancellationToken),
-                    cancellationToken);
+                    input.PrivateTemplate, input.BypassCache, ids, cancellationToken);
+                setup.FavoritesOnly = input.FavoritesOnly;
+                run = await dataService.CreateRunFromSetupAsync(setup, cancellationToken);
+            }
+            else
+            {
+                run = await dataService.CreateRunAsync(
+                    userId, input.GameUrlId, input.PresetId, input.PresetCombination,
+                    input.BypassCache, input.ProductIds, cancellationToken);
+            }
             await queue.EnqueueAsync(run.Id, cancellationToken);
             return AcceptedAtAction(nameof(GetRun), new { id = run.Id }, new ManualCheckRunAcceptedDto
             {
                 RunId = run.Id,
-                Run = run
+                Run = VisibleRun(run)
             });
         }
         catch (ManualCheckRequestException exception)
@@ -211,7 +276,12 @@ public sealed class ManualChecksController(
         {
             var userId = User.GetUserId();
             if (userId is null) return Unauthorized();
-            return Ok(await dataService.GetRunsAsync(userId, gameId, take, cancellationToken));
+            var runs = await dataService.GetRunsAsync(userId, gameId, take, cancellationToken);
+            foreach (var run in runs)
+            {
+                VisibleRun(run);
+            }
+            return Ok(runs);
         }
         catch (ManualCheckRequestException exception)
         {
@@ -236,7 +306,12 @@ public sealed class ManualChecksController(
                 detail: "The start date must be before the exclusive end date.");
         }
 
-        return Ok(await dataService.GetRunHistoryAsync(userId, request, cancellationToken));
+        var page = await dataService.GetRunHistoryAsync(userId, request, cancellationToken);
+        foreach (var run in page.Items)
+        {
+            VisibleRun(run);
+        }
+        return Ok(page);
     }
 
     [HttpGet("runs/{id:long}")]
@@ -250,7 +325,7 @@ public sealed class ManualChecksController(
             if (userId is null) return Unauthorized();
             if (!await dataService.UserOwnsRunAsync(userId, id, cancellationToken)) return NotFound();
             var run = await dataService.GetRunAsync(id, cancellationToken);
-            return run is null ? NotFound() : Ok(run);
+            return run is null ? NotFound() : Ok(VisibleRun(run));
         }
         catch (ManualCheckRequestException exception)
         {
@@ -277,7 +352,7 @@ public sealed class ManualChecksController(
                 id,
                 run.CheckedProducts,
                 run.TotalProducts);
-            return Ok(run);
+            return Ok(VisibleRun(run));
         }
         catch (ManualCheckRequestException exception)
         {
@@ -304,7 +379,7 @@ public sealed class ManualChecksController(
                 id,
                 run.CheckedProducts,
                 run.TotalProducts);
-            return Ok(run);
+            return Ok(VisibleRun(run));
         }
         catch (ManualCheckRequestException exception)
         {
@@ -330,7 +405,7 @@ public sealed class ManualChecksController(
         {
             await EnsureStandaloneRunAsync(id, cancellationToken);
             await EnsureAutomationAccessAsync(cancellationToken);
-            var run = await dataService.ContinueAsync(id, cancellationToken);
+            var run = await dataService.ContinueAsync(id, User.IsInRole(SecurityPolicies.AdminRole), cancellationToken);
             try
             {
                 await queue.EnqueueAsync(run.Id, cancellationToken);
@@ -345,7 +420,7 @@ public sealed class ManualChecksController(
             return AcceptedAtAction(nameof(GetRun), new { id = run.Id }, new ManualCheckRunAcceptedDto
             {
                 RunId = run.Id,
-                Run = run
+                Run = VisibleRun(run)
             });
         }
         catch (ManualCheckRequestException exception)
@@ -362,6 +437,7 @@ public sealed class ManualChecksController(
         }
     }
 
+    [Authorize(Policy = SecurityPolicies.AdminOnly)]
     [HttpPut("runs/{id:long}/listing-limit")]
     public async Task<IActionResult> UpdateListingLimit(
         long id,
@@ -371,7 +447,7 @@ public sealed class ManualChecksController(
         try
         {
             await EnsureStandaloneRunAsync(id, cancellationToken);
-            return Ok(await dataService.UpdateListingLimitAsync(id, input.ListingLimit, cancellationToken));
+            return Ok(VisibleRun(await dataService.UpdateListingLimitAsync(id, input.ListingLimit, cancellationToken)));
         }
         catch (ManualCheckRequestException exception)
         {
@@ -393,12 +469,12 @@ public sealed class ManualChecksController(
         {
             await EnsureStandaloneRunAsync(id, cancellationToken);
             await EnsureAutomationAccessAsync(cancellationToken);
-            var run = await dataService.RerunAsync(id, cancellationToken);
+            var run = await dataService.RerunAsync(id, User.IsInRole(SecurityPolicies.AdminRole), cancellationToken);
             await queue.EnqueueAsync(run.Id, cancellationToken);
             return AcceptedAtAction(nameof(GetRun), new { id = run.Id }, new ManualCheckRunAcceptedDto
             {
                 RunId = run.Id,
-                Run = run
+                Run = VisibleRun(run)
             });
         }
         catch (ManualCheckRequestException exception)
@@ -442,6 +518,68 @@ public sealed class ManualChecksController(
         {
             await automationAccessService.EnsureCanExecuteAsync(userId, cancellationToken);
         }
+    }
+
+    private ManualCheckRunSummaryDto VisibleRun(ManualCheckRunSummaryDto run)
+    {
+        if (User.IsInRole(SecurityPolicies.AdminRole))
+        {
+            return run;
+        }
+
+        run.CorrelationId = string.Empty;
+        if (run.Status is SteamApp.Contracts.Enums.ManualCheckRunStatusEnum.Failed or
+            SteamApp.Contracts.Enums.ManualCheckRunStatusEnum.CompletedWithErrors)
+        {
+            run.ErrorText = "One or more products could not be checked.";
+        }
+        if (run is ManualCheckRunDetailDto detail)
+        {
+            detail.Setup.Criteria = [];
+            detail.Setup.BypassCache = false;
+            foreach (var trace in detail.Results.ProductTraces)
+            {
+                trace.SteamApiResultJson = null;
+                trace.DurationMilliseconds = null;
+                trace.CheckedAssets = trace.CheckedAssets.Select(asset => new ManualCheckAssetCheckDto
+                {
+                    MarketName = asset.MarketName,
+                    PriceMinorUnits = asset.PriceMinorUnits,
+                    PriceCurrencyCode = asset.PriceCurrencyCode,
+                    PriceRangeMatched = asset.PriceRangeMatched,
+                    Matched = asset.Matched,
+                    Descriptions = VisibleAttributes(asset.Descriptions)
+                }).ToList();
+            }
+            foreach (var match in detail.Results.Matches)
+            {
+                match.MatchedAssets = match.MatchedAssets.Select(asset => new ManualCheckAssetMatchDto
+                {
+                    MarketName = asset.MarketName,
+                    PriceMinorUnits = asset.PriceMinorUnits,
+                    PriceCurrencyCode = asset.PriceCurrencyCode,
+                    PriceRangeMatched = asset.PriceRangeMatched,
+                    Descriptions = VisibleAttributes(asset.Descriptions)
+                }).ToList();
+            }
+            foreach (var error in detail.Results.Errors)
+            {
+                error.Error = "The product could not be checked.";
+                error.ErrorType = null;
+                error.HttpStatusCode = null;
+            }
+        }
+        return run;
+    }
+
+    private static List<ManualCheckDescriptionMatchDto> VisibleAttributes(List<ManualCheckDescriptionMatchDto> descriptions)
+    {
+        return descriptions.Select(description => new ManualCheckDescriptionMatchDto
+        {
+            Name = description.Name,
+            Value = description.Value,
+            MatchesRule = description.MatchedCriterionIndexes.Count > 0
+        }).ToList();
     }
 
     private IActionResult AutomationProblem(AutomationAccessException exception)

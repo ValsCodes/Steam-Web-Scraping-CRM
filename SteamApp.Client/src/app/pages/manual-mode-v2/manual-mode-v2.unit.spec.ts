@@ -26,7 +26,10 @@ describe('ManualModeV2 external link disclosure', () => {
   let dialog: { open: jasmine.Spy };
   let cdr: jasmine.SpyObj<ChangeDetectorRef>;
 
+  let isAdmin: boolean;
+
   beforeEach(() => {
+    isAdmin = true;
     const emptyService = {
       getAll: () => of([]),
       existsByGameUrl: () => of([]),
@@ -42,10 +45,11 @@ describe('ManualModeV2 external link disclosure', () => {
     );
     gameUrlProductService = jasmine.createSpyObj<GameUrlProductService>(
       'GameUrlProductService',
-      ['existsByGameUrl', 'bulkUpdate', 'incrementCurrentStock', 'decrementCurrentStock'],
+      ['existsByGameUrl', 'setRating', 'setFavorites', 'bulkUpdate', 'incrementCurrentStock', 'decrementCurrentStock'],
     );
     gameUrlProductService.existsByGameUrl.and.returnValue(of([]));
     gameUrlProductService.bulkUpdate.and.returnValue(of(void 0));
+    gameUrlProductService.setFavorites.and.returnValue(of(void 0));
     gameUrls = new Subject<GameUrl[]>();
     manualCheckService = jasmine.createSpyObj<ManualCheckService>('ManualCheckService', [
       'createRun',
@@ -71,7 +75,61 @@ describe('ManualModeV2 external link disclosure', () => {
         usage: () => ({ unlimited: true }),
         refreshUsage: () => undefined,
       } as never,
+      { getCurrentUser: () => ({ isAdmin }) } as never,
     );
+  });
+
+  it('includes unrated products by default and uses the exact minimum community average after voting', () => {
+    isAdmin = false;
+    component.products = [
+      { productId: 1, productName: 'First', isActive: true, rating: 1, communityAverage: 8, isFavorite: true },
+      { productId: 2, productName: 'Second', isActive: true, rating: 10, communityAverage: null },
+      { productId: 3, productName: 'Third', isActive: true, rating: 10, communityAverage: 7.99 },
+    ] as GameUrlProduct[];
+    component.setAutomatedOutcomeFilter('All');
+    expect(component.productsFiltered.length).toBe(3);
+    component.searchByRatingFilterControl.setValue(8);
+    component.setAutomatedOutcomeFilter('All');
+    expect(component.productsFiltered.map((row) => row.productId)).toEqual([1]);
+    component.searchByRatingFilterControl.setValue(9);
+    gameUrlProductService.setRating.and.returnValue(of({ communityAverage: 9, voteCount: 2, myScore: 8 }));
+    component.saveRating(component.products[0], 8);
+    expect(gameUrlProductService.setRating).toHaveBeenCalledOnceWith(1, 8);
+    expect(component.productsFiltered).toEqual([jasmine.objectContaining({
+      communityAverage: 9, voteCount: 2, myScore: 8, isFavorite: true,
+    })]);
+  });
+
+  it('stars active selected products in one request without changing the checkbox selection', () => {
+    isAdmin = false;
+    component.selectedGameUrl = { id: 2 } as never;
+    component.products = [
+      { productId: 1, productName: 'First', gameUrlId: 2, isActive: true },
+      { productId: 2, productName: 'Second', gameUrlId: 2, isActive: true },
+      { productId: 3, productName: 'Third', gameUrlId: 2, isActive: false },
+    ] as GameUrlProduct[];
+    component.selectedProductIds.add(1);
+    component.selectedProductIds.add(2);
+    component.saveFavorites(true);
+    expect(gameUrlProductService.setFavorites).toHaveBeenCalledOnceWith(2, [1, 2], true);
+    component.toggleFavoritesFilter();
+    expect(component.eligibleFavorites.length).toBe(2);
+    component.saveFavorites(false, component.products[1]);
+    expect(component.productsFiltered.map((row) => row.productId)).toEqual([1]);
+    expect([...component.selectedProductIds]).toEqual([1, 2]);
+  });
+
+  it('blocks catalog edits and raw Steam results for regular users', () => {
+    isAdmin = false;
+    const product = { productId: 1, gameUrlId: 2 } as GameUrlProduct;
+    component.selectedGameUrl = { id: 2 } as GameUrl;
+    component.selectedProductIds.add(1);
+    component.products = [product];
+    component.openProductEditor(product);
+    component.toggleGameUrlProduct(product);
+    component.removeSelectedProductsFromGameUrl();
+    expect(dialog.open).not.toHaveBeenCalled();
+    expect(gameUrlProductService.bulkUpdate).not.toHaveBeenCalled();
   });
 
   it('groups URL options by name with alphabetized URLs and Ungrouped last', () => {
@@ -523,8 +581,8 @@ describe('ManualModeV2 external link disclosure', () => {
     const completed = runDetail('Succeeded', 1, 0);
     manualCheckService.cancelRun.and.returnValue(of(completed));
     component.products = [
-      { productId: 5, productName: 'Matched Item', isActive: true, rating: 7 },
-      { productId: 6, productName: 'Other Item', isActive: true, rating: 10 },
+      { productId: 5, productName: 'Matched Item', isActive: true, communityAverage: 7 },
+      { productId: 6, productName: 'Other Item', isActive: true, communityAverage: 10 },
     ] as never;
     component.automatedRunId = 77;
     component.automatedRunActive = true;
@@ -1058,7 +1116,7 @@ describe('ManualModeV2 external link disclosure', () => {
     expect(component.isStockUpdating(6)).toBeFalse();
   });
 
-  it('opens Advanced Stock and applies the returned final value', () => {
+  it('opens My Inventory and applies the returned final value', () => {
     const product = {
       productId: 6,
       gameUrlId: 2,
@@ -1077,6 +1135,7 @@ describe('ManualModeV2 external link disclosure', () => {
         data: {
           productId: 6,
           gameUrlId: 2,
+          gameUrlName: 'Game URL #2',
           productName: 'Second',
           currentStock: 4,
         },
@@ -1451,6 +1510,27 @@ describe('ManualModeV2 external link disclosure', () => {
 
     expect(manualCheckService.continueRun).toHaveBeenCalledOnceWith(77);
     expect(component.automatedRun?.status).toBe('Queued');
+  });
+
+  it('keeps the existing listing limit when a regular account resumes a check', () => {
+    isAdmin = false;
+    const run = runDetail('Paused', 0, 0);
+    component.automatedRun = run;
+    component.automatedRunId = run.id;
+    component.automatedRunActive = true;
+    component.automatedListingLimitDraft = run.setup.listingLimit;
+    manualCheckService.continueRun.and.returnValue(of({
+      runId: run.id,
+      run: { ...run, status: 'Queued' },
+    }));
+
+    component.setAutomatedListingLimitDraft(25);
+    component.applyAutomatedListingLimit();
+    component.continueAutomatedRun();
+
+    expect(component.automatedListingLimitDraft).toBe(run.setup.listingLimit);
+    expect(manualCheckService.updateListingLimit).not.toHaveBeenCalled();
+    expect(manualCheckService.continueRun).toHaveBeenCalledOnceWith(run.id);
   });
 
   it('applies a valid paused Top X change before allowing the run to continue', () => {

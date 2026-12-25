@@ -35,12 +35,14 @@ describe('ManualCheckSetupDialogComponent', () => {
   ];
 
   beforeEach(async () => {
-    currentUser = new BehaviorSubject<CurrentUser | null>(null);
+    currentUser = new BehaviorSubject<CurrentUser | null>({ isAdmin: true } as CurrentUser);
     pickerResult = new Subject<ManualCheckPreset | undefined>();
     dialogs = jasmine.createSpyObj('MatDialog', ['open']);
     dialogs.open.and.returnValue({ afterClosed: () => pickerResult.asObservable() } as MatDialogRef<ManualCheckPresetPickerComponent>);
     service = jasmine.createSpyObj<ManualCheckService>('ManualCheckService', [
       'getPresets',
+      'getCombinations',
+      'saveCombination',
       'getConditionOperators',
       'createPreset',
       'updatePreset',
@@ -120,6 +122,68 @@ describe('ManualCheckSetupDialogComponent', () => {
     fixture.detectChanges();
   });
 
+  function openAsUser(): void {
+    fixture.destroy();
+    currentUser.next({ isAdmin: false } as CurrentUser);
+    service.getCombinations.and.returnValue(of([]));
+    service.getPresets.and.returnValue(of([...presets, preset(3, 'Third')]));
+    fixture = TestBed.createComponent(ManualCheckSetupDialogComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+  }
+
+  it('starts a single existing preset once without exposing the admin setup', () => {
+    openAsUser();
+    const content = fixture.nativeElement.textContent;
+    expect(content).toContain('Match any');
+    expect(content).toContain('Match all');
+    expect(content).not.toContain('Preset details');
+    expect(content).not.toContain('Steam response cache');
+    component.startOrSave();
+    component.startOrSave();
+    expect(dialogRef.close).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+      mode: 'run', presetId: 2, presetCombination: null, bypassCache: false, privateTemplate: null,
+    }));
+  });
+
+  for (const operator of ['Or', 'And'] as const) {
+    it(`starts one combined check with ${operator}`, () => {
+      openAsUser();
+      component.addCombinationRow();
+      component.setMatch(operator);
+      component.startOrSave();
+      expect(dialogRef.close).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+        mode: 'run', presetId: null, presetCombination: jasmine.objectContaining({
+          terms: [{ presetId: 2, operator: null }, { presetId: 1, operator }],
+        }),
+      }));
+    });
+  }
+
+  it('saves and reopens ordered mixed rules and blocks a missing preset before starting', () => {
+    openAsUser();
+    component.addCombinationRow();
+    component.addCombinationRow();
+    component.combinationRows[2].operator = 'And';
+    component.combinationName = 'Mixed results';
+    service.saveCombination.and.callFake((input) => of(input));
+    component.saveCombination();
+    expect(dialogRef.close).not.toHaveBeenCalled();
+    component.setMatch('And');
+    component.openCombination(component.savedCombinations[0]);
+    expect(component.matchMode).toBe('Mixed');
+    expect(component.combinationRows).toEqual([
+      { presetId: 2, operator: null }, { presetId: 1, operator: 'Or' }, { presetId: 3, operator: 'And' },
+    ]);
+    service.getPresets.and.returnValue(of(presets));
+    component.startOrSave();
+    expect(dialogRef.close).not.toHaveBeenCalled();
+    expect(component.userValidation).toContain('Selection 3 (preset #3)');
+    component.removeCombinationRow(2);
+    component.startOrSave();
+    expect(dialogRef.close).toHaveBeenCalledTimes(1);
+  });
+
   it('preselects and prefills the requested game preset', () => {
     expect(service.getPresets).toHaveBeenCalledWith(440);
     expect(component.selectedPresetId).toBe(2);
@@ -144,6 +208,24 @@ describe('ManualCheckSetupDialogComponent', () => {
     expect(Array.from(footer.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
       .map((button) => button.textContent?.trim())).toEqual(['Cancel', 'Start check']);
     expect(fixture.nativeElement.querySelector('input[name="manualCheckNewItemGroupName"]')).toBeNull();
+  });
+
+  it('blocks empty favorite checks and submits the mode independently of temporary selection', () => {
+    component.data.runSelection = [1];
+    component.products = [
+      { productId: 1, isActive: true, isFavorite: false },
+      { productId: 2, isActive: true, isFavorite: true },
+    ] as typeof component.products;
+    component.selectedProductIds.add(1);
+    component.productSelectionMode = 'favorites';
+    expect(component.isQueueSelectionValid).toBeFalse();
+    component.startOrSave();
+    expect(dialogRef.close).not.toHaveBeenCalled();
+    component.favoriteCount = 1;
+    component.startOrSave();
+    expect(dialogRef.close).toHaveBeenCalledWith(jasmine.objectContaining({
+      mode: 'run', favoritesOnly: true, productIds: null,
+    }));
   });
 
   it('filters selectors to assigned presets while retaining an explicitly selected one-off preset', () => {
@@ -584,6 +666,7 @@ describe('ManualCheckSetupDialogComponent', () => {
   });
 
   it('blocks global mutations for non-admin users and after admin access is removed', () => {
+    currentUser.next(null);
     selectGlobalPreset();
     component.markDirty();
     component.savePreset(true);

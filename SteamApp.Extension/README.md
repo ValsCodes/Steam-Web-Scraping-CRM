@@ -1,6 +1,6 @@
 # TF2 Killstreak Badges
 
-Compare individual TF2 sell offers on the Steam Community Market in Chrome. A colored dot shows the Sheen. A second symbol shows the Professional Killstreaker. Hover either for its full name. A blank image can also mean Steam did not supply verifiable data.
+Compare TF2 items in Steam inventories and on the Steam Community Market in Chrome. A colored dot shows the Sheen. A second symbol shows the Professional Killstreaker. Hover either for its full name. A blank image can also mean Steam did not supply verifiable data.
 
 ## Install locally
 
@@ -26,6 +26,7 @@ The extension is independent of SteamApp. It reads item details already present 
 
 The content script runs in the page’s main world. The reader in `src/steam/listings.ts` checks the TF2 item link and Steam’s React data for that image. IDs stay strings to avoid rounding. Price, item name alone and card order never identify an offer.
 
+- **Profile inventories** use the TF2 item description attached to each tile. The tile ID and click target must match the asset ID, app 440 and context 2. Select Team Fortress 2 on a profile inventory page to see the badges.
 - **Item pages** require the listing ID to match the link’s single `detail` value, plus a valid asset ID, TF2 app IDs and matching market hash name.
 - **My Active Sell Listings and Market home** can use the active sell row’s own listing ID and description. Buy orders are ignored. Recent sales need their own ID and descriptions.
 - **Market search and home cards** often combine many offers and omit individual effects. The extension skips those results, even if an example description has a Sheen. A single result needs a verified listing ID and matching TF2 descriptions. Open the item page to compare individual offers.

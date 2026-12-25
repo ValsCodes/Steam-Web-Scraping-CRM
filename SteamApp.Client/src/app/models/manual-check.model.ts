@@ -63,6 +63,12 @@ export interface ManualCheckPresetCombinationTermWrite {
   operator: ManualCheckPresetCombinationOperator | null;
 }
 
+export interface ManualCheckCombination {
+  gameId: number;
+  name: string;
+  terms: ManualCheckPresetCombinationTermWrite[];
+}
+
 export interface ManualCheckPresetCombinationWrite {
   listingLimit: number;
   priceRange?: ManualCheckPriceRange | null;
@@ -80,6 +86,7 @@ export interface ManualCheckPresetCombination extends Omit<ManualCheckPresetComb
 }
 
 export interface ManualCheckRunRequest {
+  favoritesOnly?: boolean;
   gameUrlId: number;
   presetId: number | null;
   presetCombination?: ManualCheckPresetCombinationWrite | null;
@@ -175,6 +182,7 @@ export interface ManualCheckDescriptionMatch {
   value: string;
   color: string;
   matchedCriterionIndexes: number[];
+  matchesRule?: boolean;
 }
 
 export interface ManualCheckAssetMatch {

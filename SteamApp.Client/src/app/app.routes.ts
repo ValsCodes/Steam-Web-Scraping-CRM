@@ -273,7 +273,7 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./pages/automatic-queue/automatic-queue-page').then((m) => m.AutomaticQueuePage),
         title: 'Automatic Queue',
-        data: { seo: { title: 'Automatic Queue', canonicalPath: '/automatic-queue' } },
+        data: { roles: ['Admin'], seo: { title: 'Automatic Queue', canonicalPath: '/automatic-queue' } },
       },
       {
         path: 'profile',

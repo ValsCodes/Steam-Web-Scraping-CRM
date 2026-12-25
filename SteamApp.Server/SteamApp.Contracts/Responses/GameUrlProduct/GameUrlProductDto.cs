@@ -2,6 +2,8 @@
 {
     public class GameUrlProductDto
     {
+        public bool IsFavorite { get; set; }
+
         public long ProductId { get; set; }
 
         public string ProductName { get; set; } = null!;

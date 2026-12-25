@@ -27,16 +27,16 @@ public sealed class GameUrlProductStockIntegrationTests
 
         var initial = await client.GetFromJsonAsync<JsonElement>("/api/game-url-products/1");
         var assigned = await client.PutAsJsonAsync(
-            "/api/game-url-products/1/1/current-stock",
+            "/api/my-inventory/1/1/current-stock",
             new { currentStock = 50 });
         var incremented = await client.PatchAsync(
-            "/api/game-url-products/1/1/current-stock/increment",
+            "/api/my-inventory/1/1/current-stock/increment",
             null);
         var decremented = await client.PatchAsync(
-            "/api/game-url-products/1/1/current-stock/decrement",
+            "/api/my-inventory/1/1/current-stock/decrement",
             null);
         var negative = await client.PutAsJsonAsync(
-            "/api/game-url-products/1/1/current-stock",
+            "/api/my-inventory/1/1/current-stock",
             new { currentStock = -4 });
 
         var assignedBody = await assigned.Content.ReadFromJsonAsync<JsonElement>();
@@ -47,7 +47,7 @@ public sealed class GameUrlProductStockIntegrationTests
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var relation = await db.GameUrlsProducts.FindAsync(1L, 1L);
-        var history = db.GameUrlProductStockHistories.OrderBy(x => x.Id).ToList();
+        var history = db.InventoryChanges.OrderBy(x => x.Id).ToList();
 
         Assert.Multiple(() =>
         {
@@ -57,7 +57,7 @@ public sealed class GameUrlProductStockIntegrationTests
             Assert.That(incrementedBody.GetProperty("currentStock").GetInt32(), Is.EqualTo(51));
             Assert.That(decrementedBody.GetProperty("currentStock").GetInt32(), Is.EqualTo(50));
             Assert.That(negativeBody.GetProperty("currentStock").GetInt32(), Is.EqualTo(-4));
-            Assert.That(relation?.CurrentStock, Is.EqualTo(-4));
+            Assert.That(relation?.CurrentStock, Is.Zero);
             Assert.That(history.Select(x => x.Operation), Is.EqualTo(new[]
             {
                 GameUrlProductStockOperationEnum.Assigned,
@@ -92,17 +92,17 @@ public sealed class GameUrlProductStockIntegrationTests
             new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", IntegrationJwt.CreateToken());
         await IntegrationSeed.SeedAsync(host.Services);
 
-        var response = await client.PatchAsync("/api/game-url-products/1/1/current-stock/increment", null);
+        var response = await client.PatchAsync("/api/my-inventory/1/1/current-stock/increment", null);
 
         using var scope = host.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var relation = await db.GameUrlsProducts.FindAsync(1L, 1L);
-        var audit = await db.GameUrlProductStockHistories.SingleAsync();
+        var audit = await db.InventoryChanges.SingleAsync();
         Assert.Multiple(() =>
         {
             Assert.That(interceptor.FaultInjected, Is.True);
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-            Assert.That(relation!.CurrentStock, Is.EqualTo(1));
+            Assert.That(relation!.CurrentStock, Is.Zero);
             Assert.That(audit.NewStock, Is.EqualTo(1));
         });
     }
@@ -115,19 +115,19 @@ public sealed class GameUrlProductStockIntegrationTests
         await factory.ResetDatabaseAsync();
 
         await client.PutAsJsonAsync(
-            "/api/game-url-products/1/1/current-stock",
+            "/api/my-inventory/1/1/current-stock",
             new { currentStock = int.MaxValue });
         var clampedMaximum = await client.PatchAsync(
-            "/api/game-url-products/1/1/current-stock/increment",
+            "/api/my-inventory/1/1/current-stock/increment",
             null);
         await client.PutAsJsonAsync(
-            "/api/game-url-products/1/1/current-stock",
+            "/api/my-inventory/1/1/current-stock",
             new { currentStock = int.MaxValue });
         await client.PutAsJsonAsync(
-            "/api/game-url-products/1/1/current-stock",
+            "/api/my-inventory/1/1/current-stock",
             new { currentStock = int.MinValue });
         var clampedMinimum = await client.PatchAsync(
-            "/api/game-url-products/1/1/current-stock/decrement",
+            "/api/my-inventory/1/1/current-stock/decrement",
             null);
 
         var maximumBody = await clampedMaximum.Content.ReadFromJsonAsync<JsonElement>();
@@ -139,7 +139,7 @@ public sealed class GameUrlProductStockIntegrationTests
         {
             Assert.That(maximumBody.GetProperty("currentStock").GetInt32(), Is.EqualTo(int.MaxValue));
             Assert.That(minimumBody.GetProperty("currentStock").GetInt32(), Is.EqualTo(int.MinValue));
-            Assert.That(db.GameUrlProductStockHistories.Count(), Is.EqualTo(2));
+            Assert.That(db.InventoryChanges.Count(), Is.EqualTo(2));
         });
     }
 
@@ -155,7 +155,7 @@ public sealed class GameUrlProductStockIntegrationTests
             var db = seedScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             for (var index = 1; index <= 30; index++)
             {
-                db.GameUrlProductStockHistories.Add(new GameUrlProductStockHistory
+                db.InventoryChanges.Add(new InventoryChange
                 {
                     ProductId = 1,
                     GameUrlId = 1,
@@ -170,9 +170,9 @@ public sealed class GameUrlProductStockIntegrationTests
         }
 
         var pageResponse = await client.GetAsync(
-            "/api/game-url-products/1/1/current-stock/history?page=2&pageSize=25");
+            "/api/my-inventory/1/1/current-stock/history?page=2&pageSize=25");
         var cappedResponse = await client.GetAsync(
-            "/api/game-url-products/1/1/current-stock/history?page=1&pageSize=500");
+            "/api/my-inventory/1/1/current-stock/history?page=1&pageSize=500");
         var page = await pageResponse.Content.ReadFromJsonAsync<JsonElement>();
         var capped = await cappedResponse.Content.ReadFromJsonAsync<JsonElement>();
 
@@ -221,13 +221,13 @@ public sealed class GameUrlProductStockIntegrationTests
         }
 
         var anonymous = await anonymousClient.PutAsJsonAsync(
-            "/api/game-url-products/1/1/current-stock",
+            "/api/my-inventory/1/1/current-stock",
             new { currentStock = 7 });
         var foreignUpdate = await client.PutAsJsonAsync(
-            "/api/game-url-products/99/99/current-stock",
+            "/api/my-inventory/99/99/current-stock",
             new { currentStock = 7 });
         var foreignHistory = await client.GetAsync(
-            "/api/game-url-products/99/99/current-stock/history");
+            "/api/my-inventory/99/99/current-stock/history");
 
         using var verifyScope = factory.Services.CreateScope();
         var verifyDb = verifyScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -239,7 +239,7 @@ public sealed class GameUrlProductStockIntegrationTests
             Assert.That(foreignUpdate.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(foreignHistory.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(foreignRelation?.CurrentStock, Is.Zero);
-            Assert.That(verifyDb.GameUrlProductStockHistories.Any(x => x.ProductId == 99), Is.False);
+            Assert.That(verifyDb.InventoryChanges.Any(x => x.ProductId == 99), Is.False);
         });
     }
 
@@ -251,7 +251,7 @@ public sealed class GameUrlProductStockIntegrationTests
         await factory.ResetDatabaseAsync();
 
         await client.PutAsJsonAsync(
-            "/api/game-url-products/1/1/current-stock",
+            "/api/my-inventory/1/1/current-stock",
             new { currentStock = 10 });
         var deleted = await client.DeleteAsync("/api/game-url-products/1/1");
 
@@ -261,8 +261,94 @@ public sealed class GameUrlProductStockIntegrationTests
         {
             Assert.That(deleted.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
             Assert.That(db.GameUrlsProducts.Any(x => x.ProductId == 1 && x.GameUrlId == 1), Is.False);
-            Assert.That(db.GameUrlProductStockHistories.Count(x => x.ProductId == 1 && x.GameUrlId == 1), Is.EqualTo(1));
+            Assert.That(db.InventoryChanges.Count(x => x.ProductId == 1 && x.GameUrlId == 1), Is.EqualTo(1));
         });
+    }
+
+    [Test]
+    public async Task Inventory_RegularUserAndAdmin_KeepSeparateBalancesAndExcludeLegacyData()
+    {
+        using var factory = new SteamAppFactory();
+        using var admin = factory.CreateAuthenticatedClient();
+        using var client = factory.CreateAnonymousClient();
+        await factory.ResetDatabaseAsync();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue(
+            "Bearer", IntegrationJwt.CreateToken(regularUserId: "second-user"));
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        db.Users.Add(new ApplicationUser
+        {
+            Id = "second-user", UserName = "second-user", SecurityStamp = IntegrationSeed.UserSecurityStamp,
+        });
+        (await db.GameUrlsProducts.FindAsync(1L, 1L))!.CurrentStock = 70;
+        db.GameUrlProductStockHistories.Add(new GameUrlProductStockHistory
+        {
+            ProductId = 1, GameUrlId = 1, UserId = IntegrationSeed.UserId, NewStock = 70,
+        });
+        await db.SaveChangesAsync();
+
+        const string stock = "/api/my-inventory/1/1/current-stock";
+        const string grid = "/api/game-url-products/1";
+        var initial = await admin.GetFromJsonAsync<JsonElement>(grid);
+        var empty = await admin.GetFromJsonAsync<JsonElement>(stock + "/history");
+        (await admin.PutAsJsonAsync(stock, new { currentStock = 8 })).EnsureSuccessStatusCode();
+        var other = await client.GetFromJsonAsync<JsonElement>(grid);
+        (await client.PatchAsync(stock + "/increment", null)).EnsureSuccessStatusCode();
+        var mine = await client.GetFromJsonAsync<JsonElement>(grid);
+        var theirs = await admin.GetFromJsonAsync<JsonElement>(grid);
+        var history = await client.GetFromJsonAsync<JsonElement>(stock + "/history");
+        var denied = await client.DeleteAsync("/api/game-url-products/1/1");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(initial[0].GetProperty("currentStock").GetInt32(), Is.Zero);
+            Assert.That(empty.GetProperty("totalCount").GetInt32(), Is.Zero);
+            Assert.That(other[0].GetProperty("currentStock").GetInt32(), Is.Zero);
+            Assert.That(mine[0].GetProperty("currentStock").GetInt32(), Is.EqualTo(1));
+            Assert.That(theirs[0].GetProperty("currentStock").GetInt32(), Is.EqualTo(8));
+            Assert.That(history.GetProperty("totalCount").GetInt32(), Is.EqualTo(1));
+            Assert.That(history.GetProperty("items")[0].GetProperty("newStock").GetInt32(), Is.EqualTo(1));
+            Assert.That(denied.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(db.GameUrlProductStockHistories.Single().NewStock, Is.EqualTo(70));
+        });
+    }
+
+    [Test]
+    public async Task Inventory_InactiveProduct_RejectsAdjustmentsAndHistory()
+    {
+        using var factory = new SteamAppFactory();
+        using var client = factory.CreateAuthenticatedClient();
+        await factory.ResetDatabaseAsync();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        (await db.Products.FindAsync(1L))!.IsActive = false;
+        await db.SaveChangesAsync();
+
+        const string stock = "/api/my-inventory/1/1/current-stock";
+        var update = await client.PatchAsync(stock + "/increment", null);
+        var history = await client.GetAsync(stock + "/history");
+        Assert.Multiple(() =>
+        {
+            Assert.That(update.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(history.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(db.InventoryChanges.Any(), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task Increment_ConcurrentFirstUpdates_RecordBothAdjustments()
+    {
+        using var factory = new SteamAppFactory(sharedDatabase: Guid.NewGuid().ToString("N"));
+        using var client = factory.CreateAuthenticatedClient();
+        await factory.ResetDatabaseAsync();
+
+        const string increment = "/api/my-inventory/1/1/current-stock/increment";
+        var responses = await Task.WhenAll(client.PatchAsync(increment, null), client.PatchAsync(increment, null));
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        Assert.That(responses.All(x => x.IsSuccessStatusCode), Is.True);
+        Assert.That(await db.InventoryChanges.OrderBy(x => x.Id).Select(x => x.NewStock).ToListAsync(),
+            Is.EqualTo(new[] { 1, 2 }));
     }
 
     private sealed class StockCommitInterceptor : DbTransactionInterceptor
@@ -272,7 +358,7 @@ public sealed class GameUrlProductStockIntegrationTests
         public override Task TransactionCommittedAsync(
             DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
         {
-            if (!FaultInjected && eventData.Context?.ChangeTracker.Entries<GameUrlProductStockHistory>().Any() == true)
+            if (!FaultInjected && eventData.Context?.ChangeTracker.Entries<InventoryChange>().Any() == true)
             {
                 FaultInjected = true;
                 throw new TimeoutException("Simulated loss of the commit acknowledgment.");

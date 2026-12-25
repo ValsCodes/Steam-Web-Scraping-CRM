@@ -12,5 +12,7 @@ import { AuthService } from '../../services/auth/auth.service';
   standalone: true,
 })
 export class SiteFooter {
-  readonly loggedIn$ = inject(AuthService).loggedIn$;
+  private readonly auth = inject(AuthService);
+  readonly loggedIn$ = this.auth.loggedIn$;
+  readonly currentUser$ = this.auth.currentUser$;
 }
