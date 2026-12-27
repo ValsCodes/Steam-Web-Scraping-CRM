@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
-using SteamApp.Infrastructure.Persistence;
 
 namespace SteamApp.Infrastructure.Persistence.Migrations;
 

@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using SteamApp.IntegrationTests.Support;
 
 namespace SteamApp.IntegrationTests.Contracts;

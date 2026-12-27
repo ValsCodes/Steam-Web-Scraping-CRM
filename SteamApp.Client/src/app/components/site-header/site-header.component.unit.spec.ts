@@ -82,7 +82,7 @@ describe('SiteHeaderComponent', () => {
 
     expect(sendFeedbackLink?.getAttribute('href')).toBe('/feedback/send');
     expect(links.map(link => link.getAttribute('href'))).toEqual([
-      '/home', '/about', '/faq', '/manual-checks', '/watch-list', '/feedback/send',
+      '/home', '/about', '/faq', '/manual-checks', '/feedback/send',
     ]);
     expect(element.querySelector('steam-dropdown')).toBeNull();
   });
@@ -112,7 +112,7 @@ describe('SiteHeaderComponent', () => {
       '/admin/requests', '/admin/users', '/admin/automation', '/games', '/game-urls', '/products', '/tags',
     ]);
     expect(primaryLinks.map(link => link.getAttribute('href'))).toEqual([
-      '/home', '/about', '/faq', '/manual-checks', '/automatic-queue', '/watch-list', '/feedback/send',
+      '/home', '/about', '/faq', '/manual-checks', '/automatic-queue', '/feedback/send',
     ]);
     expect(element.querySelector('a[href="/wishlist"]')).toBeNull();
   });

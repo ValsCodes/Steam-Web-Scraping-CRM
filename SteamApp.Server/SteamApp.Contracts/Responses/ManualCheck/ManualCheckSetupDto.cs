@@ -19,6 +19,8 @@ public sealed class ManualCheckSetupDto
     public bool BypassCache { get; set; }
     public bool FavoritesOnly { get; set; }
     public List<long>? CheckOnceIds { get; set; }
+    // Retain skipped positions so a paused worker can resume with its original cursor.
+    public List<int>? SkippedIndexes { get; set; }
     public List<long>? RequestedProductIds { get; set; }
     public ManualCheckPresetCombinationDto? PresetCombination { get; set; }
     public List<ManualCheckCriterionDto> Criteria { get; set; } = [];

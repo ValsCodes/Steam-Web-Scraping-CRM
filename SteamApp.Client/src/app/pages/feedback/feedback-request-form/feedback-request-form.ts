@@ -95,12 +95,12 @@ export class FeedbackRequestForm implements OnInit {
         }),
       )
       .subscribe(() => {
-        this.router.navigate(['/feedback']);
+        this.router.navigate(['/admin/requests']);
       });
   }
 
   cancel(): void {
-    this.router.navigate(['/feedback']);
+    this.router.navigate(['/admin/requests']);
   }
 
   private loadFeedbackRequest(id: number): void {

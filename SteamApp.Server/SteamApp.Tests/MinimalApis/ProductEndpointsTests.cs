@@ -1,9 +1,8 @@
-using SteamApp.Application.Common.Pagination;
 using System.Net;
+using SteamApp.Contracts.Pagination;
 using SteamApp.Contracts.Product;
 using SteamApp.Domain.Entities;
 using SteamApp.Tests.TestSupport;
-using SteamApp.Contracts.Pagination;
 
 namespace SteamApp.Tests.MinimalApis;
 

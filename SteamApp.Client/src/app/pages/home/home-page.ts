@@ -53,14 +53,6 @@ export class HomePage {
 
   private readonly allWorkspaces: readonly HomeSectionCard[] = [
     {
-      title: 'Watch List',
-      route: '/watch-list',
-      category: 'Monitoring',
-      description: 'Keep active watch targets visible so operators can maintain market tracking coverage.',
-      cta: 'Open Watch List',
-      accent: 'ops',
-    },
-    {
       title: 'Manual Checks',
       route: '/manual-checks',
       category: 'Analysis',

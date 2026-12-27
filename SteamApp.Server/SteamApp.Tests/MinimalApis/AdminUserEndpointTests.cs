@@ -1,12 +1,10 @@
 using System.Net;
-using System.Net.Http.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
-using SteamApp.Infrastructure.Persistence;
-using SteamApp.Infrastructure.Identity;
-using SteamApp.Tests.TestSupport;
 using SteamApp.Contracts.AdminUsers;
-using SteamApp.WebAPI.Endpoints.MinimalAPIs;
+using SteamApp.Infrastructure.Identity;
+using SteamApp.Infrastructure.Persistence;
+using SteamApp.Tests.TestSupport;
 using SteamApp.WebAPI.Security;
 
 namespace SteamApp.Tests.MinimalApis;

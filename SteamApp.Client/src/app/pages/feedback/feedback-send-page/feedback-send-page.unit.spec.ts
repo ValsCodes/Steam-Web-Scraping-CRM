@@ -68,6 +68,6 @@ describe('FeedbackSendPage', () => {
       targetResourceType: null,
       targetResourceId: null,
     });
-    expect(router.navigate).toHaveBeenCalledWith(['/feedback']);
+    expect(router.navigate).toHaveBeenCalledWith(['/profile']);
   });
 });

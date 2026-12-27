@@ -6,23 +6,23 @@ namespace SteamApp.WebAPI.Security;
 
 public sealed class MfaFlows(TimeProvider timeProvider) : IDisposable
 {
-    private readonly MemoryCache cache = new(new MemoryCacheOptions { SizeLimit = 1024 });
-    private readonly object setupGate = new();
+    private readonly MemoryCache _cache = new(new MemoryCacheOptions { SizeLimit = 1024 });
+    private readonly object _setupGate = new();
     internal static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
 
     internal string? Add(MfaFlow flow)
     {
         var id = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        cache.Set(id, flow, new MemoryCacheEntryOptions
+        _cache.Set(id, flow, new MemoryCacheEntryOptions
         {
             Size = 1,
             AbsoluteExpirationRelativeToNow = Lifetime
         });
-        return cache.TryGetValue(id, out _) ? id : null;
+        return _cache.TryGetValue(id, out _) ? id : null;
     }
 
     internal MfaFlow? Get(string id) =>
-        cache.TryGetValue<MfaFlow>(id, out var flow) && flow != null &&
+        _cache.TryGetValue<MfaFlow>(id, out var flow) && flow != null &&
         !flow.Consumed && flow.ExpiresAtUtc > timeProvider.GetUtcNow()
             ? flow
             : null;
@@ -31,9 +31,9 @@ public sealed class MfaFlows(TimeProvider timeProvider) : IDisposable
         string userId, string securityStamp, DateTimeOffset authenticationTime)
     {
         var sessionKey = (userId, securityStamp, authenticationTime);
-        lock (setupGate)
+        lock (_setupGate)
         {
-            if (cache.TryGetValue<string>(sessionKey, out var existingId) &&
+            if (_cache.TryGetValue<string>(sessionKey, out var existingId) &&
                 existingId != null && Get(existingId) is { } existing)
             {
                 return (existingId, existing);
@@ -48,14 +48,14 @@ public sealed class MfaFlows(TimeProvider timeProvider) : IDisposable
                 return null;
             }
 
-            cache.Set(sessionKey, id, new MemoryCacheEntryOptions
+            _cache.Set(sessionKey, id, new MemoryCacheEntryOptions
             {
                 Size = 1,
                 AbsoluteExpirationRelativeToNow = Lifetime
             });
-            if (!cache.TryGetValue(sessionKey, out _))
+            if (!_cache.TryGetValue(sessionKey, out _))
             {
-                cache.Remove(id);
+                _cache.Remove(id);
                 return null;
             }
 
@@ -66,8 +66,8 @@ public sealed class MfaFlows(TimeProvider timeProvider) : IDisposable
     internal void Consume(string id, MfaFlow flow)
     {
         flow.Consumed = true;
-        cache.Remove(id);
+        _cache.Remove(id);
     }
 
-    public void Dispose() => cache.Dispose();
+    public void Dispose() => _cache.Dispose();
 }

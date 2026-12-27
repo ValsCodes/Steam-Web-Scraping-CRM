@@ -1,8 +1,6 @@
 using Wire = SteamApp.Contracts.Enums;
-using SteamApp.Application.Common.Pagination;
 using System.Data;
 using EFCore.BulkExtensions;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using SteamApp.Application.Utilities;

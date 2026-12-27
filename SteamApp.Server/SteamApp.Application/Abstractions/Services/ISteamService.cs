@@ -1,9 +1,9 @@
-﻿using SteamApp.Contracts.WatchItem;
+using SteamApp.Contracts.WatchItem;
 
 namespace SteamApp.Application.Abstractions.Services;
 
 public interface ISteamService
-{  
+{
     Task<IEnumerable<WatchItemDto>> ScrapePage(long gamerUrlId, short page, CancellationToken cancellationToken = default);
 
     Task<IEnumerable<WatchItemDto>> ScrapeFromPublicApi(long gameUrlId, short page, CancellationToken cancellationToken = default);

@@ -1,15 +1,14 @@
-using SteamApp.Application.Features.Wishlist;
-using SteamApp.Application.Common.Pagination;
-using Microsoft.Extensions.Logging;
 using Microsoft.EntityFrameworkCore;
-using SteamApp.Contracts.WishListItem;
-using SteamApp.Application.DTOs.WishListItem;
+using Microsoft.Extensions.Logging;
+using SteamApp.Application.Abstractions.Services;
+using SteamApp.Application.Common.Pagination;
 using SteamApp.Application.Common.Results;
+using SteamApp.Application.DTOs.WishListItem;
+using SteamApp.Application.Features.Wishlist;
+using SteamApp.Contracts.Pagination;
+using SteamApp.Contracts.WishListItem;
 using SteamApp.Domain.Entities;
 using SteamApp.Domain.Enums;
-using SteamApp.Infrastructure.Persistence;
-using SteamApp.Application.Abstractions.Services;
-using SteamApp.Contracts.Pagination;
 
 namespace SteamApp.Infrastructure.Persistence.Repositories;
 
@@ -19,7 +18,7 @@ public sealed class WishlistCheckExecutionService(
     TimeProvider timeProvider,
     ILogger<WishlistCheckExecutionService> logger) : IWishlistCheckExecutionService
 {
-    private static readonly Error NotFoundError = new(
+    private static readonly Error _notFoundError = new(
         "WishlistCheck.NotFound",
         "The price alert was not found.",
         ErrorType.NotFound);
@@ -69,7 +68,7 @@ public sealed class WishlistCheckExecutionService(
             .AnyAsync(x => x.Id == wishListId && x.UserId == userId, cancellationToken);
         if (!ownsAlert)
         {
-            return Result<WishListCheckHistoryPageDto>.Failure(NotFoundError);
+            return Result<WishListCheckHistoryPageDto>.Failure(_notFoundError);
         }
 
         var query = db.Set<WishListCheckHistory>()
@@ -113,7 +112,7 @@ public sealed class WishlistCheckExecutionService(
             cancellationToken);
         if (history is null)
         {
-            return Result<WishlistCheckExecutionOutcome>.Failure(NotFoundError);
+            return Result<WishlistCheckExecutionOutcome>.Failure(_notFoundError);
         }
 
         logger.LogInformation(

@@ -121,7 +121,7 @@ describe('ManualModeV2 external link disclosure', () => {
     })]);
   });
 
-  it('stars active selected products in one request without changing the checkbox selection', () => {
+  it('clears selections that disappear after removing a favorite', () => {
     isAdmin = false;
     component.selectedGameUrl = { id: 2 } as never;
     component.products = [
@@ -137,7 +137,7 @@ describe('ManualModeV2 external link disclosure', () => {
     expect(component.eligibleFavorites.length).toBe(2);
     component.saveFavorites(false, component.products[1]);
     expect(component.productsFiltered.map((row) => row.productId)).toEqual([1]);
-    expect([...component.selectedProductIds]).toEqual([1, 2]);
+    expect([...component.selectedProductIds]).toEqual([1]);
   });
 
   it('blocks catalog edits and raw Steam results for regular users', () => {
@@ -791,6 +791,7 @@ describe('ManualModeV2 external link disclosure', () => {
     manualCheckService.createRun.and.returnValue(of({ runId: 77, run: completed }));
     manualCheckService.getRun.and.returnValue(of(completed));
 
+    component.productsFiltered = [{ productId: 42, isActive: true }] as never;
     component.automatedCheckButtonClicked();
     tick(0);
 
@@ -809,7 +810,7 @@ describe('ManualModeV2 external link disclosure', () => {
       presetId: 3,
       presetCombination: null,
       bypassCache: true,
-      productIds: null,
+      productIds: [42],
     });
   }));
 
@@ -837,6 +838,7 @@ describe('ManualModeV2 external link disclosure', () => {
     manualCheckService.createRun.and.returnValue(of({ runId: 77, run: completed }));
     manualCheckService.getRun.and.returnValue(of(completed));
 
+    component.productsFiltered = [{ productId: 42, isActive: true }] as never;
     component.automatedCheckButtonClicked();
     tick(0);
 
@@ -845,9 +847,28 @@ describe('ManualModeV2 external link disclosure', () => {
       presetId: null,
       presetCombination,
       bypassCache: false,
-      productIds: null,
+      productIds: [42],
     });
   }));
+
+  it('limits checks to visible products and drops selections hidden by filters', () => {
+    component.products = [
+      { productId: 1, productName: 'Alpha', isActive: true, isFavorite: true },
+      { productId: 2, productName: 'Beta', isActive: true, isFavorite: false },
+      { productId: 3, productName: 'Gamma', isActive: true, isFavorite: true },
+    ] as GameUrlProduct[];
+    component.selectedProductIds.add(1);
+    component.selectedProductIds.add(2);
+    component.toggleFavoritesFilter();
+    expect(component.allProductCount).toBe(3);
+    expect(component.favoriteCount).toBe(2);
+    expect([...component.selectedProductIds]).toEqual([1]);
+    expect(component.checkTargets.map(row => row.productId)).toEqual([1]);
+    component.setProductSelected(1, false);
+    expect(component.checkTargets.map(row => row.productId)).toEqual([1, 3]);
+    component.toggleFavoritesFilter();
+    expect(component.selectedProductCount).toBe(0);
+  });
 
   it('runs an automated check for selected products in grid order', fakeAsync(() => {
     const completed = runDetail('Succeeded', 0, 0);

@@ -1,10 +1,9 @@
-﻿namespace SteamApp.Contracts.WishListItem
+namespace SteamApp.Contracts.WishListItem;
+
+public sealed class WishListUpdateDto
 {
-    public sealed class WishListUpdateDto
-    {
-        public long Id { get; set; }
-        public double? Price { get; set; }
-        public string? Name { get; set; }
-        public bool? IsActive { get; set; }
-    }
+    public long Id { get; set; }
+    public double? Price { get; set; }
+    public string? Name { get; set; }
+    public bool? IsActive { get; set; }
 }

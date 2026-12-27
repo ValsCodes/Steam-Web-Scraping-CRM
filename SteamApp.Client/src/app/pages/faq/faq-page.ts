@@ -17,7 +17,6 @@ type FaqGroup = {
   standalone: true,
   imports: [CommonModule, RouterModule],
   templateUrl: './faq-page.html',
-  styleUrl: './faq-page.scss',
 })
 export class FaqPage {
   readonly groups: readonly FaqGroup[] = [

@@ -1,14 +1,11 @@
-using SteamApp.Application.Features.Wishlist;
-using SteamApp.Application.Common.Pagination;
-using SteamApp.Infrastructure.Persistence.Repositories;
 using System.Net;
-using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
-using SteamApp.Contracts.WishListItem;
 using SteamApp.Application.Common.Results;
-using SteamApp.Tests.TestSupport;
+using SteamApp.Application.Features.Wishlist;
 using SteamApp.Contracts.Pagination;
+using SteamApp.Contracts.WishListItem;
+using SteamApp.Tests.TestSupport;
 
 namespace SteamApp.Tests.MinimalApis;
 

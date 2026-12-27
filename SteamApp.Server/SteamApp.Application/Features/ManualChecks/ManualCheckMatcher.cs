@@ -1,7 +1,6 @@
 using SteamApp.Contracts.ManualCheck;
 using SteamApp.Application.JsonObjects;
 using SteamApp.Application.Utilities;
-using SteamApp.Domain.Enums;
 using ManualCheckPriceRangeModeEnum = SteamApp.Contracts.Enums.ManualCheckPriceRangeModeEnum;
 
 namespace SteamApp.Application.Features.ManualChecks;

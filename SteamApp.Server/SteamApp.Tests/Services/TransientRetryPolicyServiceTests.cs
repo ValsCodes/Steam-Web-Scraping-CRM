@@ -2,7 +2,6 @@ using System.Net;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using SteamApp.Infrastructure.ExternalServices;
-using SteamApp.Application.Abstractions.Services;
 
 namespace SteamApp.Tests.Services;
 

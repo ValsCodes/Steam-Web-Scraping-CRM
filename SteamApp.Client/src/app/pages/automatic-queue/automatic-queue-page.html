@@ -1,12 +1,11 @@
 <main class="queue-page">
   <header class="queue-page__header">
     <div>
-      <p class="queue-page__eyebrow">Automated checking</p>
       <div class="flex items-center gap-2">
         <h1>Automatic Queue</h1>
         <app-beta-badge />
       </div>
-      <p>Build a reusable sequence of Steam manual checks and timeout blocks.</p>
+      <p>Arrange checks and delays in the order they should run.</p>
     </div>
     <div class="queue-page__header-actions">
       <button mat-stroked-button type="button" (click)="combineQueues()" [disabled]="busy || definitions().length < 2">
@@ -23,10 +22,10 @@
 
   <div class="queue-page__layout">
     <aside class="queue-list">
-      <div class="queue-list__title"><strong>Saved queues</strong><button mat-icon-button (click)="loadDefinitions()" aria-label="Refresh"><mat-icon>refresh</mat-icon></button></div>
+      <div class="queue-list__title"><strong>Saved queues ({{ definitions().length }})</strong><button mat-icon-button (click)="loadDefinitions()" aria-label="Refresh saved queues"><mat-icon>refresh</mat-icon></button></div>
       @if (loading) { <p>Loading…</p> }
       @for (definition of definitions(); track definition.id) {
-        <button type="button" class="queue-list__item" [class.queue-list__item--selected]="definition.id === selectedDefinitionId()" (click)="selectDefinition(definition)">
+        <button type="button" class="queue-list__item" [attr.aria-current]="definition.id === selectedDefinitionId() ? 'true' : null" [class.queue-list__item--selected]="definition.id === selectedDefinitionId()" (click)="selectDefinition(definition)">
           <span>{{ definition.name }}</span>
           <small>{{ definition.blocks.length }} blocks @if (definition.activeRunId) { · active }</small>
         </button>
@@ -110,13 +109,20 @@
           </div>
           @if (selectedRun(); as selectedRun) {
             @if (activeRun()) {
-              <steam-pending-products [runId]="selectedRun.id" [isQueue]="true" [progress]="selectedRun.completedBlocks" />
+              <div class="queue-progress">
+                <progress aria-label="Queue blocks completed" [max]="selectedRun.totalBlocks || 1"
+                  [value]="selectedRun.completedBlocks"></progress>
+                <steam-pending-products [runId]="selectedRun.id" [isQueue]="true" [progress]="selectedRun.completedBlocks" />
+              </div>
             }
             <div class="run-panel__summary">
               <strong>{{ selectedRun.status }}</strong>
               @if (pauseReasonText()) { <span>{{ pauseReasonText() }}</span> }
               <span>{{ selectedRun.completedBlocks }} / {{ selectedRun.totalBlocks }} blocks complete</span>
-              <small>Trace {{ selectedRun.correlationId }}</small>
+              <details>
+                <summary>Trace ID</summary>
+                <code>{{ selectedRun.correlationId }}</code>
+              </details>
               <div>
                 <button mat-stroked-button (click)="pause()" [disabled]="!canPause() || busy">Pause</button>
                 <button mat-stroked-button (click)="resume()" [disabled]="!canResume() || busy || automationUnavailable">Resume</button>

@@ -1,17 +1,17 @@
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.DependencyInjection;
-using SteamApp.Infrastructure.Observability;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
-using SteamApp.Infrastructure.Messaging.Handlers.Wishlist;
 using SteamApp.Contracts.Events.Wishlist;
+using SteamApp.Infrastructure.Messaging.Handlers.Wishlist;
 using SteamApp.Infrastructure.Messaging.RabbitMq.Connection;
 using SteamApp.Infrastructure.Messaging.RabbitMq.Options;
+using SteamApp.Infrastructure.Observability;
 
 namespace SteamApp.Infrastructure.Messaging.RabbitMq.Consumers;
 
@@ -21,7 +21,7 @@ public sealed class WishlistCheckConsumer(
     IServiceScopeFactory scopeFactory,
     ILogger<WishlistCheckConsumer> logger) : BackgroundService
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new()
+    private static readonly JsonSerializerOptions _serializerOptions = new()
     {
         PropertyNameCaseInsensitive = true
     };
@@ -149,7 +149,7 @@ public sealed class WishlistCheckConsumer(
     {
         string json = Encoding.UTF8.GetString(body);
 
-        return JsonSerializer.Deserialize<WishlistCheckRequested>(json, SerializerOptions)
+        return JsonSerializer.Deserialize<WishlistCheckRequested>(json, _serializerOptions)
             ?? throw new InvalidOperationException("Wishlist check message payload is empty.");
     }
 }

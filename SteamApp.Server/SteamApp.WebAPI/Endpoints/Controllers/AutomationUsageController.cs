@@ -2,7 +2,6 @@ using SteamApp.Application.Abstractions.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using SteamApp.Application.Abstractions.Services;
 using SteamApp.WebAPI.Security;
 
 namespace SteamApp.WebAPI.Endpoints.Controllers;

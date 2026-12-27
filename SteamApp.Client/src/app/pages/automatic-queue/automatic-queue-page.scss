@@ -1,10 +1,8 @@
-:host { display: block; min-height: 100%; background: #f8fafc; }
 .queue-page { max-width: 92rem; margin: 0 auto; padding: 1.5rem; color: #0f172a; }
 .queue-page__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
 .queue-page__header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
-.queue-page__header h1 { margin: .15rem 0; font-size: clamp(1.8rem, 3vw, 2.6rem); }
+.queue-page__header h1 { margin: .15rem 0; font-size: 1.5rem; }
 .queue-page__header p { margin: 0; color: #64748b; }
-.queue-page__eyebrow { color: #2563eb !important; font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .queue-page__message { margin-bottom: 1rem; border-radius: .5rem; padding: .75rem 1rem; }
 .queue-page__message--error { background: #fef2f2; color: #991b1b; }
 .queue-page__message--success { background: #f0fdf4; color: #166534; }
@@ -13,7 +11,21 @@
 .queue-list { position: sticky; top: 1rem; overflow: hidden; }
 .queue-list__title { display: flex; align-items: center; justify-content: space-between; padding: .75rem 1rem; border-bottom: 1px solid #e2e8f0; }
 .queue-list__item { display: flex; width: 100%; flex-direction: column; gap: .2rem; border: 0; border-bottom: 1px solid #f1f5f9; background: transparent; padding: .8rem 1rem; text-align: left; cursor: pointer; }
-.queue-list__item:hover, .queue-list__item--selected { background: #eff6ff; }
+.queue-list__item:hover { background: #f8fafc; }
+.queue-list__item--selected, .queue-list__item--selected:hover {
+  background: #eef2ff;
+  color: #3730a3;
+  box-shadow: inset 3px 0 #4f46e5;
+}
+.queue-progress progress {
+  display: block;
+  width: 100%;
+  height: .55rem;
+  accent-color: #4f46e5;
+}
+.run-panel__summary summary { cursor: pointer; font-size: .85rem; }
+.run-panel__summary code { overflow-wrap: anywhere; }
+
 .queue-list__item small, .queue-list__empty { color: #64748b; }
 .queue-list__empty { padding: 1rem; }
 .queue-workspace { padding: 1rem; }

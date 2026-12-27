@@ -1,14 +1,14 @@
 using System.Collections.Concurrent;
-using SteamApp.Contracts.WishListItem;
-using SteamApp.Application.DTOs.WishListItem;
-using SteamApp.Application.Common.Results;
 using SteamApp.Application.Abstractions.Services;
+using SteamApp.Application.Common.Results;
+using SteamApp.Application.DTOs.WishListItem;
+using SteamApp.Contracts.WishListItem;
 
 namespace SteamApp.IntegrationTests.Support;
 
 public sealed class FakeWishlistService : IWishlistService
 {
-    private readonly ConcurrentDictionary<long, WhishListResponse> responses = new();
+    private readonly ConcurrentDictionary<long, WhishListResponse> _responses = new();
 
     public int CheckCalls { get; private set; }
 
@@ -32,7 +32,7 @@ public sealed class FakeWishlistService : IWishlistService
 
     public FakeWishlistService()
     {
-        responses[1] = new WhishListResponse
+        _responses[1] = new WhishListResponse
         {
             GameName = "Active Game",
             CurrentPrice = 4.5,
@@ -47,7 +47,7 @@ public sealed class FakeWishlistService : IWishlistService
         CheckCalls++;
 
         return Task.FromResult(Result<WhishListResponse>.Success(
-            responses.TryGetValue(id, out var response)
+            _responses.TryGetValue(id, out var response)
                 ? response
                 : new WhishListResponse
                 {
@@ -69,14 +69,14 @@ public sealed class FakeWishlistService : IWishlistService
 
     public void SetResponse(long id, WhishListResponse response)
     {
-        responses[id] = response;
+        _responses[id] = response;
     }
 
     public void Reset()
     {
         CheckCalls = 0;
-        responses.Clear();
-        responses[1] = new WhishListResponse
+        _responses.Clear();
+        _responses[1] = new WhishListResponse
         {
             GameName = "Active Game",
             CurrentPrice = 4.5,

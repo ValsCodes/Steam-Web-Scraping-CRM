@@ -1,5 +1,3 @@
-using Wire = SteamApp.Contracts.Enums;
-using SteamApp.Infrastructure.Persistence.Repositories;
 using System.Data.Common;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -9,8 +7,10 @@ using Microsoft.EntityFrameworkCore.Storage;
 using SteamApp.Contracts.ManualCheck;
 using SteamApp.Domain.Entities;
 using SteamApp.Domain.Enums;
-using SteamApp.Infrastructure.Persistence;
 using SteamApp.Infrastructure.Identity;
+using SteamApp.Infrastructure.Persistence;
+using SteamApp.Infrastructure.Persistence.Repositories;
+using Wire = SteamApp.Contracts.Enums;
 
 namespace SteamApp.IntegrationTests.Data;
 
@@ -74,7 +74,7 @@ public sealed class ManualCheckRunTransactionsIntegrationTests
             Assert.That(completed.Results.ProductTraces, Has.Count.EqualTo(1));
             Assert.That(completed.Results.ProductTraces[0].SteamApiResultJson, Does.Contain("success"));
             Assert.That(usageIntervals, Has.Count.EqualTo(2));
-            Assert.That(usageIntervals, Has.All.Matches<AutomationUsageInterval>(x => x.EndedAtUtc.HasValue));
+            Assert.That(usageIntervals, Has.All.Matches<AutomationUsageInterval>(x => x is not null && x.EndedAtUtc.HasValue));
         });
     }
 

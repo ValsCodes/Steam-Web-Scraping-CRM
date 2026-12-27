@@ -21,7 +21,6 @@ interface PasswordRequirement {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, ReactiveFormsModule, MfaChallengeComponent],
   templateUrl: './login.component.html',
-  styleUrl: './login.component.scss',
 })
 export class LoginComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);

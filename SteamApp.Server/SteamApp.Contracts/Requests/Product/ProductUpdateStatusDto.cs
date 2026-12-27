@@ -1,8 +1,7 @@
-﻿namespace SteamApp.Contracts.Product
+namespace SteamApp.Contracts.Product;
+
+public class ProductUpdateStatusDto
 {
-    public class ProductUpdateStatusDto
-    {
-        public long Id { get; set; }
-        public bool IsActive { get; set; }
-    }
+    public long Id { get; set; }
+    public bool IsActive { get; set; }
 }

@@ -1,14 +1,14 @@
-using Microsoft.Extensions.Logging;
-using SteamApp.Infrastructure.Observability;
-using SteamApp.Application.Features.Scraping;
 using System.Diagnostics;
 using Microsoft.Extensions.Caching.Distributed;
-using SteamApp.Contracts.WatchItem;
-using SteamApp.Application.Abstractions.Services;
-using SteamApp.Infrastructure.Caching;
+using Microsoft.Extensions.Logging;
 using SteamApp.Application.Abstractions.Persistence;
+using SteamApp.Application.Abstractions.Services;
 using SteamApp.Application.DTOs.ScrapeHistory;
+using SteamApp.Application.Features.Scraping;
 using SteamApp.Contracts.Events.Scraping;
+using SteamApp.Contracts.WatchItem;
+using SteamApp.Infrastructure.Caching;
+using SteamApp.Infrastructure.Observability;
 
 namespace SteamApp.Infrastructure.Messaging.Handlers.Scraping;
 
@@ -18,8 +18,8 @@ public sealed class ScrapeRequestedMessageHandler(
     IScrapeExecutionService scrapeExecution,
     IScrapeHistoryDataService scrapeHistoryData)
 {
-    private static readonly TimeSpan ResultCacheTtl = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan ClaimDuration = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan _resultCacheTtl = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan _claimDuration = TimeSpan.FromMinutes(5);
 
     public async Task HandleAsync(ScrapeRequested message, CancellationToken cancellationToken)
     {
@@ -50,7 +50,7 @@ public sealed class ScrapeRequestedMessageHandler(
     {
         var claimId = Guid.NewGuid();
         var now = DateTime.UtcNow;
-        if (!await scrapeHistoryData.TryClaimJobAsync(job.Id, claimId, now, now.Add(ClaimDuration), cancellationToken))
+        if (!await scrapeHistoryData.TryClaimJobAsync(job.Id, claimId, now, now.Add(_claimDuration), cancellationToken))
         {
             SteamAppTelemetry.MarkSkipped(Activity.Current);
             return;
@@ -92,7 +92,7 @@ public sealed class ScrapeRequestedMessageHandler(
             {
                 try
                 {
-                    await cache.SetJsonAsync(cacheKey, results, ResultCacheTtl, token);
+                    await cache.SetJsonAsync(cacheKey, results, _resultCacheTtl, token);
                 }
                 catch (Exception) when (!token.IsCancellationRequested)
                 {
@@ -134,7 +134,7 @@ public sealed class ScrapeRequestedMessageHandler(
                 var now = DateTime.UtcNow;
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token);
                 timeout.CancelAfter(TimeSpan.FromSeconds(30));
-                if (!await scrapeHistoryData.RenewClaimAsync(historyId, claimId, now, now.Add(ClaimDuration), timeout.Token))
+                if (!await scrapeHistoryData.RenewClaimAsync(historyId, claimId, now, now.Add(_claimDuration), timeout.Token))
                 {
                     await cancellation.CancelAsync();
                     return;

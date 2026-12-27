@@ -6,13 +6,13 @@ namespace SteamApp.Tests.TestSupport;
 
 public sealed class OneShotHttpServer : IAsyncDisposable
 {
-    private readonly TcpListener listener;
-    private readonly Task serverTask;
+    private readonly TcpListener _listener;
+    private readonly Task _serverTask;
 
     private OneShotHttpServer(TcpListener listener, Task serverTask, Uri uri)
     {
-        this.listener = listener;
-        this.serverTask = serverTask;
+        _listener = listener;
+        _serverTask = serverTask;
         Uri = uri;
     }
 
@@ -54,7 +54,7 @@ public sealed class OneShotHttpServer : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        listener.Stop();
-        await serverTask.WaitAsync(TimeSpan.FromSeconds(5));
+        _listener.Stop();
+        await _serverTask.WaitAsync(TimeSpan.FromSeconds(5));
     }
 }

@@ -4,6 +4,7 @@
 @use "./variables" as *;
 @use "./mixins" as *;
 @use "./utilities" as *;
+@use "./workspace";
 
 @use "tailwindcss/base";
 @use "tailwindcss/components";
@@ -20,11 +21,24 @@ body {
   font-family: Roboto, "Helvetica Neue", sans-serif;
 }
 
-html.app-loading,
-html.app-loading body,
-body.app-loading,
-body.app-loading * {
-  cursor: wait !important;
+body.app-loading::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  height: 2px;
+  pointer-events: none;
+  background: #6366f1;
+  z-index: 1100;
+  animation: request-progress 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes request-progress {
+  from { transform: translateX(-85%); }
+  to { transform: translateX(85%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.app-loading::before { animation: none; }
 }
 
 button {

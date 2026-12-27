@@ -1,13 +1,12 @@
-﻿namespace SteamApp.Contracts.GameUrlPixel
+namespace SteamApp.Contracts.GameUrlPixel;
+
+public class GameUrlPixelDto
 {
-    public class GameUrlPixelDto
-    {
-        public long PixelId { get; set; }
+    public long PixelId { get; set; }
 
-        public string PixelName { get; set; } = null!;
+    public string PixelName { get; set; } = null!;
 
-        public long GameUrlId { get; set; }
+    public long GameUrlId { get; set; }
 
-        public string GameUrlName { get; set; } = null!;
-    }
+    public string GameUrlName { get; set; } = null!;
 }

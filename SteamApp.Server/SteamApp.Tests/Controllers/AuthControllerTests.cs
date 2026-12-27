@@ -1,4 +1,3 @@
-using SteamApp.Tests.TestSupport;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -14,9 +13,10 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
+using SteamApp.Application.Abstractions.Services;
 using SteamApp.Contracts.Authentication;
 using SteamApp.Infrastructure.Identity;
-using SteamApp.Application.Abstractions.Services;
+using SteamApp.Tests.TestSupport;
 using SteamApp.WebAPI.Endpoints.Controllers;
 using SteamApp.WebAPI.Security;
 
@@ -26,7 +26,7 @@ namespace SteamApp.Tests.Controllers;
 public sealed class AuthControllerTests
 {
     private const string JwtKey = "12345678901234567890123456789012";
-    private static readonly DateTimeOffset DefaultNow =
+    private static readonly DateTimeOffset _defaultNow =
         new(2026, 1, 15, 12, 0, 0, TimeSpan.Zero);
 
     [Test]
@@ -174,8 +174,8 @@ public sealed class AuthControllerTests
             Assert.That(token.Claims.Any(x => x.Type == "family_name" && x.Value == "User"), Is.True);
             Assert.That(
                 token.Claims.Single(x => x.Type == "auth_time").Value,
-                Is.EqualTo(DefaultNow.ToUnixTimeSeconds().ToString()));
-            Assert.That(token.ValidTo, Is.EqualTo(DefaultNow.AddMinutes(60).UtcDateTime));
+                Is.EqualTo(_defaultNow.ToUnixTimeSeconds().ToString()));
+            Assert.That(token.ValidTo, Is.EqualTo(_defaultNow.AddMinutes(60).UtcDateTime));
         });
         userManager.Verify(
             x => x.AddToRoleAsync(It.IsAny<ApplicationUser>(), SecurityPolicies.UserRole),
@@ -251,7 +251,7 @@ public sealed class AuthControllerTests
             Assert.That(token.Claims.Any(x => x.Type == "scope" && x.Value == SecurityPolicies.UserScope), Is.True);
             Assert.That(
                 token.Claims.Single(x => x.Type == "auth_time").Value,
-                Is.EqualTo(DefaultNow.ToUnixTimeSeconds().ToString()));
+                Is.EqualTo(_defaultNow.ToUnixTimeSeconds().ToString()));
         });
     }
 
@@ -387,7 +387,7 @@ public sealed class AuthControllerTests
     [Test]
     public async Task Renew_ValidUserSession_PreservesAuthenticationTimeAndCapsExpiration()
     {
-        var authenticationTime = DefaultNow.AddMinutes(-55);
+        var authenticationTime = _defaultNow.AddMinutes(-55);
         var user = new ApplicationUser
         {
             Id = "user-id",
@@ -416,7 +416,7 @@ public sealed class AuthControllerTests
                 Is.EqualTo(authenticationTime.ToUnixTimeSeconds().ToString()));
             Assert.That(
                 token.Claims.Single(x => x.Type == JwtRegisteredClaimNames.Iat).Value,
-                Is.EqualTo(DefaultNow.ToUnixTimeSeconds().ToString()));
+                Is.EqualTo(_defaultNow.ToUnixTimeSeconds().ToString()));
             Assert.That(token.Claims.Single(x => x.Type == JwtRegisteredClaimNames.Jti).Value, Is.Not.Empty);
             Assert.That(token.ValidTo, Is.EqualTo(authenticationTime.AddHours(1).UtcDateTime));
             Assert.That(token.Claims.Any(x => x.Type == ClaimTypes.Name && x.Value == "updated-user"), Is.True);
@@ -434,7 +434,7 @@ public sealed class AuthControllerTests
         Authenticate(invalidController, authenticationTimeClaim: "invalid");
 
         var expiredController = CreateController();
-        Authenticate(expiredController, authenticationTime: DefaultNow.AddHours(-1));
+        Authenticate(expiredController, authenticationTime: _defaultNow.AddHours(-1));
 
         var legacyResult = await legacyController.Renew();
         var invalidResult = await invalidController.Renew();
@@ -452,7 +452,7 @@ public sealed class AuthControllerTests
     public async Task Renew_MissingCurrentUser_RejectsRenewal()
     {
         var controller = CreateController();
-        Authenticate(controller, authenticationTime: DefaultNow.AddMinutes(-30));
+        Authenticate(controller, authenticationTime: _defaultNow.AddMinutes(-30));
 
         var result = await controller.Renew();
 
@@ -686,7 +686,7 @@ public sealed class AuthControllerTests
         users.Setup(x => x.FindByLoginAsync("Steam", "76561198000000000"))
             .ReturnsAsync(new ApplicationUser { Id = owner });
         var auth = CreateController(userManager: users);
-        Authenticate(auth, owner == "another-session" ? "another-session" : user.Id, DefaultNow);
+        Authenticate(auth, owner == "another-session" ? "another-session" : user.Id, _defaultNow);
         var external = StartCompletedFlow(auth, cache, user.Id);
 
         var result = await CompleteExternalAsync(auth, external);
@@ -705,16 +705,21 @@ public sealed class AuthControllerTests
         users.Setup(x => x.GetLoginsAsync(user)).ReturnsAsync([new UserLoginInfo("Steam", "76561198000000000", "Steam")]);
         users.Setup(x => x.DeleteAsync(user)).ReturnsAsync(IdentityResult.Success);
         var auth = CreateController(userManager: users);
-        Authenticate(auth, authenticationTime: DefaultNow.AddMinutes(-minutesAgo));
+        Authenticate(auth, authenticationTime: _defaultNow.AddMinutes(-minutesAgo));
         ((ClaimsIdentity)auth.User.Identity!).AddClaim(new Claim("steamapp_external_provider", "Steam"));
 
         using var db = TestDb.CreateSeededDatabase();
         var result = await auth.DeleteExternalProfile(new AccountMutation(db.Context, Config()));
 
         if (deleted)
+        {
             Assert.That(result, Is.TypeOf<NoContentResult>());
+        }
         else
+        {
             Assert.That(((ObjectResult)result).StatusCode, Is.EqualTo(403));
+        }
+
         users.Verify(x => x.DeleteAsync(user), deleted ? Times.Once() : Times.Never());
     }
 
@@ -728,7 +733,7 @@ public sealed class AuthControllerTests
         users.Setup(x => x.IsInRoleAsync(user, SecurityPolicies.AdminRole)).ReturnsAsync(true);
         users.Setup(x => x.GetUsersInRoleAsync(SecurityPolicies.AdminRole)).ReturnsAsync(new[] { user });
         var auth = CreateController(userManager: users);
-        Authenticate(auth, authenticationTime: DefaultNow.AddMinutes(-1));
+        Authenticate(auth, authenticationTime: _defaultNow.AddMinutes(-1));
         ((ClaimsIdentity)auth.User.Identity!).AddClaim(new Claim("steamapp_external_provider", "Steam"));
 
         using var db = TestDb.CreateSeededDatabase();
@@ -747,7 +752,7 @@ public sealed class AuthControllerTests
         const string origin = "https://localhost:4300";
         auth.Request.Headers.Origin = origin;
         var external = new ExternalAuthentication(cache, Config(("Authentication:External:FrontendOrigin", origin)),
-            CreateTimeProvider(DefaultNow));
+            CreateTimeProvider(_defaultNow));
         external.Prepare(auth.HttpContext, "Steam", userId);
         auth.Request.Headers.Cookie = auth.Response.Headers.SetCookie[0]!.Split(';')[0];
         var flow = external.GetFlow(auth.HttpContext)!;
@@ -784,7 +789,7 @@ public sealed class AuthControllerTests
             signInManager.Object,
             configuration ?? Config(),
             Environment(environmentName),
-            timeProvider ?? CreateTimeProvider(DefaultNow),
+            timeProvider ?? CreateTimeProvider(_defaultNow),
             NullLogger<AuthController>.Instance);
     }
 

@@ -1,9 +1,9 @@
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using SteamApp.Domain.Entities;
 using SteamApp.Domain.Enums;
 using SteamApp.Infrastructure.Persistence;
@@ -56,7 +56,7 @@ public sealed class EfRepositoryIntegrationTests
             Assert.That(
                 migrations,
                 Is.All.Matches<Type>(type =>
-                    type.GetCustomAttributes(typeof(DbContextAttribute), inherit: false)
+                    type is not null && type.GetCustomAttributes(typeof(DbContextAttribute), inherit: false)
                         .Cast<DbContextAttribute>()
                         .Any(attribute => attribute.ContextType == typeof(ApplicationDbContext))));
             Assert.That(hasModelSnapshot, Is.True);

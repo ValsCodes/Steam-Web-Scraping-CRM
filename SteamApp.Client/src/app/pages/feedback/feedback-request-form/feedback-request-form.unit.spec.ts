@@ -110,7 +110,7 @@ describe('FeedbackRequestForm', () => {
       targetResourceType: null,
       targetResourceId: null,
     });
-    expect(router.navigate).toHaveBeenCalledWith(['/feedback']);
+    expect(router.navigate).toHaveBeenCalledWith(['/admin/requests']);
   });
 
   it('loads an existing request and saves details without changing status', () => {
@@ -140,6 +140,6 @@ describe('FeedbackRequestForm', () => {
     expect(service.update.calls.mostRecent().args[1]).not.toEqual(
       jasmine.objectContaining({ status: jasmine.anything() }),
     );
-    expect(router.navigate).toHaveBeenCalledWith(['/feedback']);
+    expect(router.navigate).toHaveBeenCalledWith(['/admin/requests']);
   });
 });

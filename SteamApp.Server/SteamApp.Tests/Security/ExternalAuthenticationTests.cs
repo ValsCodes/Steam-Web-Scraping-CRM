@@ -11,7 +11,7 @@ namespace SteamApp.Tests.Security;
 [TestFixture]
 public sealed class ExternalAuthenticationTests
 {
-    private static readonly DateTimeOffset Now = new(2026, 1, 15, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset _now = new(2026, 1, 15, 12, 0, 0, TimeSpan.Zero);
 
     [TestCase("user@gmail.com", "true", null, true)]
     [TestCase("user@example.com", "true", "example.com", true)]
@@ -47,11 +47,11 @@ public sealed class ExternalAuthenticationTests
             ["openid.identity"] = claimedId,
             ["openid.return_to"] = "https://localhost:7443/signin-steam",
             ["openid.assoc_handle"] = "fixture",
-            ["openid.response_nonce"] = $"{Now.AddMinutes(nonceAgeMinutes):yyyy-MM-dd'T'HH:mm:ss'Z'}fixture",
+            ["openid.response_nonce"] = $"{_now.AddMinutes(nonceAgeMinutes):yyyy-MM-dd'T'HH:mm:ss'Z'}fixture",
             ["openid.signed"] = $"op_endpoint,{signedIdentity},identity,return_to,response_nonce,assoc_handle"
         };
 
-        Assert.That(ExternalAuthentication.ReadSteamSubject(fields, principal, Now), Is.EqualTo(valid ? steamId : null));
+        Assert.That(ExternalAuthentication.ReadSteamSubject(fields, principal, _now), Is.EqualTo(valid ? steamId : null));
     }
 
     [Test]
@@ -60,7 +60,7 @@ public sealed class ExternalAuthenticationTests
         const string origin = "https://localhost:4300";
         using var cache = new MemoryCache(new MemoryCacheOptions());
         var clock = new Mock<TimeProvider>();
-        var now = Now;
+        var now = _now;
         clock.Setup(x => x.GetUtcNow()).Returns(() => now);
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -79,7 +79,7 @@ public sealed class ExternalAuthenticationTests
         Assert.That(auth.IsFrontendRequest(context.Request), Is.True);
         Assert.That(auth.GetFlow(context), Is.Not.Null);
 
-        now = Now.AddMinutes(10);
+        now = _now.AddMinutes(10);
         Assert.That(auth.GetFlow(context), Is.Null);
     }
 }

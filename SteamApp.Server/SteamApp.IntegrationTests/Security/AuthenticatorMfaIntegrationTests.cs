@@ -1,7 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -9,8 +8,8 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OtpNet;
-using SteamApp.Infrastructure.Persistence;
 using SteamApp.Infrastructure.Identity;
+using SteamApp.Infrastructure.Persistence;
 using SteamApp.IntegrationTests.Support;
 using SteamApp.WebAPI.Security;
 

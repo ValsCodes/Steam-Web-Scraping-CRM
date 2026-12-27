@@ -1,4 +1,3 @@
-using NUnit.Framework;
 using Microsoft.AspNetCore.Mvc.Testing;
 
 [assembly: NonParallelizable]

@@ -3,7 +3,6 @@ using SteamApp.Infrastructure.Observability;
 using System.Diagnostics;
 using Microsoft.Extensions.Caching.Distributed;
 using SteamApp.Application.Caching;
-using SteamApp.Contracts.WishListItem;
 using SteamApp.Application.DTOs.WishListItem;
 using SteamApp.Application.Abstractions.Services;
 using SteamApp.Infrastructure.Caching;

@@ -170,6 +170,27 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   productRelationError = '';
   readonly selectedProductIds = new Set<number>();
   favoritesOnly = false;
+  gridLoading = false;
+  allProductCount = 0;
+  favoriteCount = 0;
+  private gridRevision = 0;
+  private readonly cancelGridLoad = new Subject<void>();
+  readonly pageSize = 48;
+  pageStart = 0;
+
+  get pageProducts(): GameUrlProduct[] {
+    return this.productsFiltered.slice(this.pageStart, this.pageStart + this.pageSize);
+  }
+
+  movePage(direction: number): void {
+    const next = this.pageStart + direction * this.pageSize;
+    if (next >= 0 && next < this.productsFiltered.length) {
+      this.pageStart = next;
+      this.clearProductPreview();
+      this.productSelectionAnchor = null;
+    }
+  }
+
   savingFavorites = false;
   favoriteError = '';
   ratingError = '';
@@ -363,6 +384,9 @@ export class ManualModeV2 implements OnInit, OnDestroy {
       .pipe(startWith(this.gameUrlIdControl.value), takeUntil(this.destroy$))
       .subscribe((gameUrlId) => {
         if (gameUrlId === null) {
+          this.gridRevision++;
+          this.cancelGridLoad.next();
+          this.gridLoading = false;
           this.selectedGameUrl = null;
           this.products = [];
           this.productsFiltered = [];
@@ -376,6 +400,11 @@ export class ManualModeV2 implements OnInit, OnDestroy {
         this.selectedGameUrl =
           this.gameUrlsFiltered$.value.find((u) => u.id === gameUrlId) ?? null;
 
+        this.gridRevision++;
+        this.cancelGridLoad.next();
+        this.gridLoading = false;
+        this.products = [];
+        this.productsFiltered = [];
         this.clearBatchButtonClicked();
         this.resetProductRelationState();
         this.clearProductSelection();
@@ -546,7 +575,16 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   }
 
   automatedCheckButtonClicked(): void {
-    this.openAutomatedCheckSetup(null);
+    const ids = this.checkTargets.map(row => row.productId);
+    if (ids.length > 0 && ids.length <= 10000 && !this.gridLoading) {
+      this.openAutomatedCheckSetup(ids);
+    }
+  }
+
+  get checkTargets(): GameUrlProduct[] {
+    return this.productsFiltered.filter(row => row.isActive && !this.isProductRemoved(row.productId) &&
+      !this.isProductRelationUpdating(row.productId) &&
+      (this.selectedProductIds.size === 0 || this.selectedProductIds.has(row.productId)));
   }
 
   automatedCheckSelectedProducts(): void {
@@ -682,7 +720,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
         disableClose: true,
       },
     ).afterClosed().pipe(takeUntil(this.destroy$)).subscribe((result) => {
-      if (result === undefined || result.mode !== 'run') {
+      if (result === undefined || result.mode !== 'run' || this.selectedGameUrl?.id !== source.id) {
         return;
       }
       const sourcePresetId = result.sourcePresetId ?? result.presetId;
@@ -694,9 +732,9 @@ export class ManualModeV2 implements OnInit, OnDestroy {
         result.presetId,
         result.presetCombination ?? null,
         result.bypassCache,
-        result.productIds === undefined ? productIds : result.productIds,
+        productIds,
         result.privateTemplate,
-        result.favoritesOnly,
+        false,
       );
     });
   }
@@ -875,6 +913,12 @@ export class ManualModeV2 implements OnInit, OnDestroy {
         this.cdr.markForCheck();
       },
     });
+  }
+
+  clearSkip(productId: number): void {
+    const ids = new Set(this.skippedThisRun());
+    ids.delete(productId);
+    this.skippedThisRun.set(ids);
   }
 
   markSkipped(productId: number): void {
@@ -1544,6 +1588,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   }
 
   private loadFilteredProducts(): void {
+    this.pageStart = 0;
     this.clearProductPreview();
     this.productSelectionAnchor = null;
     const nameFilter = (this.searchByNameFilterControl.value ?? '').toLowerCase();
@@ -1552,6 +1597,9 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     const exactStockFilter = this.searchByStockFilterControl.value;
     const stockStateFilter = this.stockStateFilterControl.value;
 
+    const eligible = this.products.filter(row => row.isActive && !this.isProductRemoved(row.productId));
+    this.allProductCount = eligible.length;
+    this.favoriteCount = eligible.filter(row => row.isFavorite).length;
     const filtered = this.products.filter((product) => {
       if (this.favoritesOnly && (!product.isFavorite || !product.isActive || this.isProductRemoved(product.productId))) {
         return false;
@@ -1584,6 +1632,15 @@ export class ManualModeV2 implements OnInit, OnDestroy {
       return matchesName && matchesRating && matchesTags && matchesAutomatedResult &&
         matchesExactStock && matchesStockState;
     });
+
+    if (this.selectedProductIds.size > 0) {
+      const visibleIds = new Set(filtered.map(row => row.productId));
+      for (const id of this.selectedProductIds) {
+        if (!visibleIds.has(id)) {
+          this.selectedProductIds.delete(id);
+        }
+      }
+    }
 
     const productSort = this.productSortControl.value;
     this.productsFiltered = productSort === 'default'
@@ -1647,12 +1704,20 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   }
 
   private loadProductsGrid(gameUrlId: number): void {
+    const revision = ++this.gridRevision;
+    this.cancelGridLoad.next();
+    this.gridLoading = true;
     this.gameUrlProductService
       .existsByGameUrl(gameUrlId)
-      .pipe(takeUntil(this.destroy$))
+      .pipe(takeUntil(this.destroy$), takeUntil(this.cancelGridLoad), finalize(() => {
+        if (revision === this.gridRevision) {
+          this.gridLoading = false;
+          this.cdr.markForCheck();
+        }
+      }))
       .subscribe({
         next: (products) => {
-          if (this.selectedGameUrl?.id !== gameUrlId) {
+          if (revision !== this.gridRevision || this.selectedGameUrl?.id !== gameUrlId) {
             return;
           }
 
@@ -1665,12 +1730,13 @@ export class ManualModeV2 implements OnInit, OnDestroy {
           this.products = [...activeProducts, ...removedProducts];
           this.clearProductSelection();
           this.loadFilteredProducts();
-          this.cdr.detectChanges();
+          this.cdr.markForCheck();
         },
         error: (error) => {
+          if (revision !== this.gridRevision || this.selectedGameUrl?.id !== gameUrlId) { return; }
           this.automatedCheckWarning = this.getRequestError(
             error,
-            'The automated check started, but the product grid could not be loaded.',
+            'Unable to load products. Try again.',
           );
           this.cdr.markForCheck();
         },

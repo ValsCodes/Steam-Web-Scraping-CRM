@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.DependencyInjection;
 using SteamApp.Application.Common.Results;
-using SteamApp.Infrastructure.Persistence;
 using SteamApp.Infrastructure.Identity;
+using SteamApp.Infrastructure.Persistence;
 using SteamApp.Infrastructure.Persistence.Migrations;
 using SteamApp.WebAPI.Security;
 
@@ -14,7 +14,7 @@ namespace SteamApp.IntegrationTests.Security;
 [TestFixture]
 public sealed class ExternalAccountRegistrationTests
 {
-    private ServiceProvider? provider;
+    private ServiceProvider? _provider;
 
     [SetUp]
     public async Task CreateDatabaseAsync()
@@ -39,8 +39,8 @@ public sealed class ExternalAccountRegistrationTests
             .AddRoles<IdentityRole>()
             .AddEntityFrameworkStores<ApplicationDbContext>();
         services.AddScoped<ExternalAccountRegistration>();
-        provider = services.BuildServiceProvider();
-        await using var scope = provider.CreateAsyncScope();
+        _provider = services.BuildServiceProvider();
+        await using var scope = _provider.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureCreatedAsync();
         var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
         Assert.That((await roles.CreateAsync(new IdentityRole(SecurityPolicies.UserRole))).Succeeded, Is.True);
@@ -49,20 +49,20 @@ public sealed class ExternalAccountRegistrationTests
     [TearDown]
     public async Task DropDatabaseAsync()
     {
-        if (provider == null)
+        if (_provider == null)
         {
             return;
         }
 
         try
         {
-            await using var scope = provider.CreateAsyncScope();
+            await using var scope = _provider.CreateAsyncScope();
             await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureDeletedAsync();
         }
         finally
         {
-            await provider.DisposeAsync();
-            provider = null;
+            await _provider.DisposeAsync();
+            _provider = null;
         }
     }
 
@@ -70,7 +70,7 @@ public sealed class ExternalAccountRegistrationTests
     [TestCase(false)]
     public async Task RegisterAsync_ConcurrentDuplicateIdentityOrEmail_CreatesOneUserAndLogin(bool duplicateIdentity)
     {
-        await using var scope = provider!.CreateAsyncScope();
+        await using var scope = _provider!.CreateAsyncScope();
         var registration = scope.ServiceProvider.GetRequiredService<ExternalAccountRegistration>();
         var results = await Task.WhenAll(
             registration.RegisterAsync(new("Steam", "76561198000000000", "Steam"), "one@example.test", default),
@@ -96,7 +96,7 @@ public sealed class ExternalAccountRegistrationTests
     [Test]
     public async Task RegisterAsync_WhenLoginInsertFails_RollsBackNewUser()
     {
-        await using var scope = provider!.CreateAsyncScope();
+        await using var scope = _provider!.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         await db.Database.ExecuteSqlRawAsync("""
             CREATE TRIGGER [dbo].[RejectExternalLoginDuringTest] ON [dbo].[AspNetUserLogins]
@@ -115,7 +115,7 @@ public sealed class ExternalAccountRegistrationTests
     [Test]
     public async Task UniqueEmailMigration_WhenReplacingLegacySqlIndex_EnforcesUniqueness()
     {
-        await using var scope = provider!.CreateAsyncScope();
+        await using var scope = _provider!.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         await db.Database.ExecuteSqlRawAsync("""
             DROP INDEX [EmailIndex] ON [dbo].[AspNetUsers];

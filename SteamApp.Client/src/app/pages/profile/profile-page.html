@@ -13,7 +13,18 @@
     </div>
   }
 
-  <section class="profile-panel mb-4" aria-labelledby="privacy-title">
+  <div class="grid items-start gap-5 md:grid-cols-[14rem_minmax(0,1fr)]">
+    <nav aria-label="Profile sections" class="flex flex-col gap-1 rounded-xl border border-slate-200 bg-white p-2">
+      @for (section of ['Details', 'Sign-in methods', 'Two-step verification', 'Password', 'Privacy', 'Account']; track section) {
+        @if (section !== 'Password' || signInMethods()?.hasPassword) {
+          <button type="button" class="rounded-lg px-4 py-3 text-left font-medium hover:bg-slate-100 aria-current:bg-indigo-100 aria-current:text-indigo-900"
+            [attr.aria-current]="activeSection() === section ? 'true' : null"
+            (click)="activeSection.set(section)">{{ section }}</button>
+        }
+      }
+    </nav>
+    <div class="min-w-0">
+  <section [hidden]="activeSection() !== 'Privacy'" class="profile-panel mb-4" aria-labelledby="privacy-title">
     <h2 id="privacy-title">Privacy and personal data</h2>
     <p>Download your profile, preferences, activity and feedback as JSON within five minutes of signing in.</p>
     <div class="profile-actions">
@@ -34,8 +45,7 @@
         restriction, objection or portability through Feedback. You can also contact your data protection authority.</p>
     </details>
   </section>
-  <div class="profile-page__layout">
-    <form [formGroup]="profileForm" (ngSubmit)="saveProfile()" class="profile-panel">
+    <form [formGroup]="profileForm" (ngSubmit)="saveProfile()" [hidden]="activeSection() !== 'Details'" class="profile-panel">
       <h3>Details</h3>
 
       <div class="profile-panel__grid">
@@ -83,8 +93,7 @@
       }
     </form>
 
-    <div class="profile-page__security">
-    <section class="profile-panel">
+    <section [hidden]="activeSection() !== 'Sign-in methods'" class="profile-panel">
       <h3>Sign-in methods</h3>
       @if (signInMethods(); as methods) {
         @for (provider of methods.providers; track provider) {
@@ -105,10 +114,10 @@
       }
     </section>
 
-    <steam-profile-mfa />
+    <div [hidden]="activeSection() !== 'Two-step verification'"><steam-profile-mfa /></div>
 
     @if (signInMethods()?.hasPassword) {
-    <form [formGroup]="passwordForm" (ngSubmit)="changePassword()" class="profile-panel">
+    <form [formGroup]="passwordForm" (ngSubmit)="changePassword()" [hidden]="activeSection() !== 'Password'" class="profile-panel">
       <h3>Password</h3>
 
       <div class="form-group">
@@ -159,7 +168,7 @@
     }
 
     @if (signInMethods(); as methods) {
-    <form [formGroup]="deleteForm" (ngSubmit)="deleteAccount()" class="profile-panel profile-panel--danger">
+    <form [formGroup]="deleteForm" (ngSubmit)="deleteAccount()" [hidden]="activeSection() !== 'Account'" class="profile-panel profile-panel--danger">
       <h3>Account</h3>
 
       @if (methods.hasPassword) {

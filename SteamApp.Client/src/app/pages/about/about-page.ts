@@ -17,7 +17,6 @@ type AboutAudience = {
   standalone: true,
   imports: [CommonModule, RouterModule],
   templateUrl: './about-page.html',
-  styleUrl: './about-page.scss',
 })
 export class AboutPage {
   readonly managementAreas: readonly AboutHighlight[] = [

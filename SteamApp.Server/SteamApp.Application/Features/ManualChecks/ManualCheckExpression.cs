@@ -157,13 +157,13 @@ public static class ManualCheckExpression
 
     private sealed class EvaluationFrame(ManualCheckConditionOperatorEnum? operatorToParent)
     {
-        private bool hasValue;
-        private bool value;
+        private bool _hasValue;
+        private bool _value;
 
         public ManualCheckConditionOperatorEnum? OperatorToParent { get; } = operatorToParent;
 
-        public bool Value => hasValue
-            ? value
+        public bool Value => _hasValue
+            ? _value
             : throw new InvalidOperationException("Criterion groups cannot be empty.");
 
         public void Append(
@@ -171,7 +171,7 @@ public static class ManualCheckExpression
             ManualCheckConditionOperatorEnum? conditionOperator,
             int criterionIndex)
         {
-            if (!hasValue)
+            if (!_hasValue)
             {
                 if (conditionOperator.HasValue)
                 {
@@ -179,8 +179,8 @@ public static class ManualCheckExpression
                         $"Criterion #{criterionIndex + 1} cannot have an operator at the start of a group.");
                 }
 
-                value = operand;
-                hasValue = true;
+                _value = operand;
+                _hasValue = true;
                 return;
             }
 
@@ -190,7 +190,7 @@ public static class ManualCheckExpression
                     $"Criterion #{criterionIndex + 1} has no condition operator.");
             }
 
-            value = Apply(value, operand, conditionOperator.Value);
+            _value = Apply(_value, operand, conditionOperator.Value);
         }
     }
 }

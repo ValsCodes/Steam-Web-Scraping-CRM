@@ -15,26 +15,27 @@ export interface PendingProduct {
   standalone: true,
   template: `
     <details (toggle)="toggle($event)">
-      <summary>Pending products</summary>
-      <button type="button" class="button button-small-info" (click)="reload()">Refresh pending</button>
+      <summary>Queue · Pending and skipped</summary>
+      <button type="button" class="button button-small-info" (click)="reload()">Refresh queue</button>
       @if (message()) { <p role="status">{{ message() }}</p> }
       <div class="items">
         @for (item of items(); track item.gameUrlId + '-' + item.productId) {
           <div class="item">
             <span>{{ item.gameUrlName }} · {{ item.productName }}</span>
             @if (item.skipped || (item.gameUrlId === activeListId() && temporarySkip().has(item.productId))) {
-              <small>Skipped for this run</small>
+              <small>Skipped</small>
+              <button type="button" class="requeue" (click)="requeue(item)" [disabled]="saving() || item.excluded">Requeue</button>
             } @else if (!item.excluded) {
-              <button type="button" (click)="skip(item, false)" [disabled]="saving()">Skip this run</button>
+              <button type="button" (click)="skip(item, false)" [disabled]="saving()">Skip for this run</button>
             }
             @if (item.excluded) {
-              <button type="button" (click)="restore(item)" [disabled]="saving()">Restore for future runs</button>
-            } @else {
+              <button type="button" (click)="restore(item)" [disabled]="saving()">Remove saved exclusion</button>
+            } @else if (!item.skipped) {
               <button type="button" (click)="skip(item, true)" [disabled]="saving()">Exclude until restored</button>
             }
           </div>
         } @empty {
-          <p>No pending products.</p>
+          <p>No pending or skipped products.</p>
         }
       </div>
     </details>
@@ -46,6 +47,7 @@ export interface PendingProduct {
     .item { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; border-top: 1px solid #e2e8f0; padding: .6rem 0; }
     span { flex: 1 1 12rem; overflow-wrap: anywhere; }
     .item button { padding: .4rem .6rem; color: #075985; border: 1px solid #94a3b8; border-radius: .4rem; }
+    .item .requeue { background: #ecfdf5; border-color: #34d399; color: #065f46; }
     .item button:hover { background: #e0f2fe; }
   `],
 })
@@ -56,6 +58,7 @@ export class PendingProductsComponent implements OnChanges {
   readonly activeListId = input<number | null>(null);
   readonly temporarySkip = input<ReadonlySet<number>>(new Set());
   readonly skipped = output<number>();
+  readonly requeued = output<number>();
   readonly exclusionsChanged = output<number>();
   readonly items = signal<PendingProduct[]>([]);
   readonly message = signal('');
@@ -96,12 +99,29 @@ export class PendingProductsComponent implements OnChanges {
     });
   }
 
+  requeue(item: PendingProduct): void {
+    this.saving.set(true);
+    this.checks.requeue(this.runId(), this.isQueue(), item.gameUrlId, item.productId).subscribe({
+      next: () => {
+        if (item.gameUrlId === this.activeListId()) {
+          this.requeued.emit(item.productId);
+        }
+        this.finish(this.isQueue()
+          ? 'Requeued for remaining checks. Finished blocks stay complete.'
+          : 'Requeued at the end of this run.');
+      },
+      error: error => this.finish(error.status === 409
+        ? 'The run or selection changed. Review the refreshed queue.'
+        : 'Unable to requeue this product.'),
+    });
+  }
+
   restore(item: PendingProduct): void {
     this.saving.set(true);
     this.checks.restore(item.gameUrlId, item.productId).subscribe({
       next: () => {
         this.exclusionsChanged.emit(item.gameUrlId);
-        this.finish('Restored for future runs.');
+        this.finish('Saved exclusion removed. Requeue a skipped item to check it in this run.');
       },
       error: () => this.finish('Unable to restore this product.'),
     });

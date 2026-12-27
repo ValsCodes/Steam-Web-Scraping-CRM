@@ -1,9 +1,8 @@
-﻿namespace SteamApp.Contracts.Common
-{
-    public class BaseDto
-    {
-        public virtual long Id { get; set; }
+namespace SteamApp.Contracts.Common;
 
-        public virtual string Name { get; set; } = string.Empty;
-    }
+public class BaseDto
+{
+    public virtual long Id { get; set; }
+
+    public virtual string Name { get; set; } = string.Empty;
 }

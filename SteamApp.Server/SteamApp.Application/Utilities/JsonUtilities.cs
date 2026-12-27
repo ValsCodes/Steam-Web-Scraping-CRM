@@ -1,27 +1,26 @@
-﻿using Newtonsoft.Json;
+using Newtonsoft.Json;
 
-namespace SteamApp.Application.Utilities
+namespace SteamApp.Application.Utilities;
+
+public static class JsonUtilities
 {
-    public static class JsonUtilities
+    public static T? DeserializeFormattedJsonString<T>(string formattedJsonObject) where T : class
     {
-        public static T? DeserializeFormattedJsonString<T>(string formattedJsonObject) where T : class
+        if (string.IsNullOrEmpty(formattedJsonObject))
         {
-            if (string.IsNullOrEmpty(formattedJsonObject))
-            {
-                throw new JsonSerializationException("Object for Deserialization was null.");
-            }
-
-            return JsonConvert.DeserializeObject<T>(formattedJsonObject);
+            throw new JsonSerializationException("Object for Deserialization was null.");
         }
 
-        public static string FormatJsonStringForDeserialization(string jsonString)
-        {
-            if (string.IsNullOrEmpty(jsonString))
-            {
-                throw new ArgumentNullException("Name for Encoding was null.");
-            }
+        return JsonConvert.DeserializeObject<T>(formattedJsonObject);
+    }
 
-            return jsonString.Replace("\\r\\n", "\r\n");
+    public static string FormatJsonStringForDeserialization(string jsonString)
+    {
+        if (string.IsNullOrEmpty(jsonString))
+        {
+            throw new ArgumentNullException("Name for Encoding was null.");
         }
+
+        return jsonString.Replace("\\r\\n", "\r\n");
     }
 }

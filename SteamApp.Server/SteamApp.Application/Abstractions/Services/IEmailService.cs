@@ -1,8 +1,7 @@
-﻿namespace SteamApp.Application.Abstractions.Services
+namespace SteamApp.Application.Abstractions.Services;
+
+public interface IEmailService
 {
-    public interface IEmailService
-    {
-        Task SendAsync(EmailMessage message, CancellationToken cancellationToken = default);
-        Task<bool> TrySendVerificationAsync(EmailMessage message, CancellationToken cancellationToken);
-    }
+    Task SendAsync(EmailMessage message, CancellationToken cancellationToken = default);
+    Task<bool> TrySendVerificationAsync(EmailMessage message, CancellationToken cancellationToken);
 }

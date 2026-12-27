@@ -30,11 +30,11 @@ describe('AboutPage', () => {
     expect(text).toContain('operational routines');
   });
 
-  it('links visitors to pricing and login from the hero', () => {
+  it('links visitors to login from the hero', () => {
     const element = fixture.nativeElement as HTMLElement;
     const links = Array.from(element.querySelectorAll<HTMLAnchorElement>('.about-hero__actions a'));
 
-    expect(links.map((link) => link.textContent?.trim())).toEqual(['View Pricing', 'Sign In']);
-    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/pricing', '/login']);
+    expect(links.map((link) => link.textContent?.trim())).toEqual(['Sign In']);
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/login']);
   });
 });

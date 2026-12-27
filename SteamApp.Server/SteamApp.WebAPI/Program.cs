@@ -13,7 +13,6 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.Net.Http.Headers;
 using Microsoft.OpenApi;
 using Newtonsoft.Json.Serialization;
-using SteamApp.Infrastructure.ExternalServices;
 using SteamApp.Infrastructure.Identity;
 using SteamApp.Infrastructure.Persistence;
 using SteamApp.Infrastructure.Serialization;
@@ -29,7 +28,7 @@ public class Program
     private const int MinJwtSigningKeyBytes = 32;
     private const int MaxJwtDurationMinutes = 120;
     private const int DatabaseMigrationMaxAttempts = 30;
-    private static readonly TimeSpan DatabaseMigrationRetryDelay = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _databaseMigrationRetryDelay = TimeSpan.FromSeconds(2);
 
     public static void Main(string[] args)
     {
@@ -570,17 +569,17 @@ public class Program
             options.ForwardedHeaders =
                 ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
             options.ForwardLimit = forwardLimit;
-            options.KnownNetworks.Clear();
+            options.KnownIPNetworks.Clear();
             options.KnownProxies.Clear();
 
             foreach (var network in knownNetworks)
             {
-                options.KnownNetworks.Add(network);
+                options.KnownIPNetworks.Add(network);
             }
         });
     }
 
-    private static Microsoft.AspNetCore.HttpOverrides.IPNetwork ParseKnownNetwork(string value)
+    private static System.Net.IPNetwork ParseKnownNetwork(string value)
     {
         var parts = value.Split('/', StringSplitOptions.TrimEntries);
         if (parts.Length != 2 ||
@@ -601,7 +600,7 @@ public class Program
                 $"ReverseProxy:KnownNetworks contains an invalid CIDR: '{value}'.");
         }
 
-        return new Microsoft.AspNetCore.HttpOverrides.IPNetwork(prefix, prefixLength);
+        return new System.Net.IPNetwork(prefix, prefixLength);
     }
 
     private static void ValidateCorsOrigins(
@@ -730,9 +729,9 @@ public class Program
                     "Database migration attempt {Attempt}/{MaxAttempts} failed. Retrying in {Delay}.",
                     attempt,
                     DatabaseMigrationMaxAttempts,
-                    DatabaseMigrationRetryDelay);
+                    _databaseMigrationRetryDelay);
 
-                await Task.Delay(DatabaseMigrationRetryDelay, cancellationToken);
+                await Task.Delay(_databaseMigrationRetryDelay, cancellationToken);
             }
         }
     }

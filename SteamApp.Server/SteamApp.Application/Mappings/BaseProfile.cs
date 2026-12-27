@@ -1,9 +1,8 @@
-﻿using AutoMapper;
+using AutoMapper;
 
-namespace SteamApp.Application.Mappings
+namespace SteamApp.Application.Mappings;
+
+public class BaseProfile : Profile
 {
-    public class BaseProfile : Profile
-    {
 
-    }
 }

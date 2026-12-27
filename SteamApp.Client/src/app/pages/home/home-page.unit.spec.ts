@@ -61,6 +61,6 @@ describe('HomePage', () => {
     for (const path of ['/games', '/game-urls', '/products', '/tags', '/wishlist']) {
       expect(hrefs).not.toContain(path);
     }
-    expect(hrefs).toContain('/watch-list');
+    expect(hrefs).not.toContain('/watch-list');
   });
 });

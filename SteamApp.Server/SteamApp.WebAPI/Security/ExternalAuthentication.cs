@@ -19,7 +19,7 @@ public sealed class ExternalAuthentication(
     private const string FlowKey = "steamapp-flow";
     private const string Google = "Google";
     private const string Steam = "Steam";
-    private static readonly TimeSpan FlowLifetime = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan _flowLifetime = TimeSpan.FromMinutes(10);
 
     private string FrontendOrigin { get; } = ReadOrigin(configuration);
 
@@ -37,8 +37,8 @@ public sealed class ExternalAuthentication(
         }
 
         var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        var flow = new ExternalSignInFlow(provider, userId, timeProvider.GetUtcNow().Add(FlowLifetime));
-        cache.Set((CookieName, key), flow, FlowLifetime);
+        var flow = new ExternalSignInFlow(provider, userId, timeProvider.GetUtcNow().Add(_flowLifetime));
+        cache.Set((CookieName, key), flow, _flowLifetime);
         context.Response.Cookies.Append(CookieName, key, CookieOptions());
     }
 
@@ -201,7 +201,7 @@ public sealed class ExternalAuthentication(
             nonce is not { Length: > 20 } ||
             !DateTimeOffset.TryParseExact(nonce[..20], "yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal, out var issuedAt) ||
-            issuedAt < now.Subtract(FlowLifetime) || issuedAt > now.AddMinutes(1))
+            issuedAt < now.Subtract(_flowLifetime) || issuedAt > now.AddMinutes(1))
         {
             return null;
         }
@@ -242,7 +242,7 @@ public sealed class ExternalAuthentication(
         Secure = true,
         HttpOnly = true,
         SameSite = SameSiteMode.Lax,
-        MaxAge = FlowLifetime,
+        MaxAge = _flowLifetime,
         IsEssential = true
     };
 

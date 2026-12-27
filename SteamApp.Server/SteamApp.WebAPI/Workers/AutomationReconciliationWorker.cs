@@ -1,9 +1,9 @@
-using SteamApp.Application.Abstractions.Persistence;
 using Microsoft.EntityFrameworkCore;
-using SteamApp.Domain.Enums;
-using SteamApp.Infrastructure.Persistence;
+using SteamApp.Application.Abstractions.Persistence;
 using SteamApp.Application.Abstractions.Services;
 using SteamApp.Application.Common.Exceptions;
+using SteamApp.Domain.Enums;
+using SteamApp.Infrastructure.Persistence;
 
 namespace SteamApp.WebAPI.Workers;
 
@@ -15,11 +15,11 @@ public sealed class AutomationReconciliationWorker(
 {
     private sealed record RunOwner(long Id, string UserId);
 
-    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan _interval = TimeSpan.FromSeconds(5);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(Interval);
+        using var timer = new PeriodicTimer(_interval);
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
             try

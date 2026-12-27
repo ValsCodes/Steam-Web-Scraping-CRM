@@ -1,20 +1,19 @@
-﻿using SteamApp.Domain.Constants;
-using OpenQA.Selenium;
-using OpenQA.Selenium.Chrome;
-using OpenQA.Selenium.Support.UI;
-using SteamApp.Contracts.WatchItem;
-using SteamApp.Application.JsonObjects;
-using SteamApp.Application.Utilities;
-using SteamApp.Domain.Common;
-using SteamApp.Domain.Enums;
-using SteamApp.Application.Abstractions.Persistence;
-using SteamApp.Application.Abstractions.Services;
 using System.Collections.ObjectModel;
 using System.Drawing;
 using System.Globalization;
 using Microsoft.AspNetCore.WebUtilities;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using OpenQA.Selenium;
+using OpenQA.Selenium.Chrome;
+using OpenQA.Selenium.Support.UI;
+using SteamApp.Application.Abstractions.Persistence;
+using SteamApp.Application.Abstractions.Services;
+using SteamApp.Application.JsonObjects;
+using SteamApp.Application.Utilities;
+using SteamApp.Contracts.WatchItem;
+using SteamApp.Domain.Constants;
+using SteamApp.Domain.Enums;
 
 namespace SteamApp.Infrastructure.ExternalServices;
 
@@ -181,7 +180,7 @@ public class SteamService(ISteamRepository steamRepository, IHttpClientFactory h
             //Color? pixelValue = bmp.GetPixel(gameUrl.PixelX., gameUrl.PixelY!.Value);
             Color pixelValue = bmp.GetPixel(gameUrl.PixelX!.Value, gameUrl.PixelY!.Value);
 
-            var colorMatch = gameUrl.GameUrlsPixels.FirstOrDefault(x => x.Pixel.RedValue == pixelValue.R && 
+            var colorMatch = gameUrl.GameUrlsPixels.FirstOrDefault(x => x.Pixel.RedValue == pixelValue.R &&
                 x.Pixel.BlueValue == pixelValue.B &&
                 x.Pixel.GreenValue == pixelValue.G);
 

@@ -1,4 +1,5 @@
 namespace SteamApp.Domain.Entities;
+
 public class ProductTags
 {
     public long TagId { get; set; }

@@ -4,12 +4,12 @@ namespace SteamApp.Tests.TestSupport;
 
 public sealed class HttpMessageHandlerStub : HttpMessageHandler
 {
-    private readonly Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> handler;
+    private readonly Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> _handler;
 
     public HttpMessageHandlerStub(
         Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> handler)
     {
-        this.handler = handler;
+        _handler = handler;
     }
 
     public HttpRequestMessage? LastRequest { get; private set; }
@@ -20,7 +20,7 @@ public sealed class HttpMessageHandlerStub : HttpMessageHandler
     {
         cancellationToken.ThrowIfCancellationRequested();
         LastRequest = request;
-        return Task.FromResult(handler(request, cancellationToken));
+        return Task.FromResult(_handler(request, cancellationToken));
     }
 
     public static HttpMessageHandlerStub Ok()

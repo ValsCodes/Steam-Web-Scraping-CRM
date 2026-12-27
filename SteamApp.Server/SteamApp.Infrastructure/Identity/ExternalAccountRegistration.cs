@@ -4,7 +4,6 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using SteamApp.Application.Common.Results;
 using SteamApp.Infrastructure.Persistence;
-using SteamApp.Infrastructure.Identity;
 
 namespace SteamApp.Infrastructure.Identity;
 

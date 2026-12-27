@@ -1,5 +1,3 @@
-using SteamApp.Application.Abstractions.Persistence;
-using Wire = SteamApp.Contracts.Enums;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -7,13 +5,14 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using SteamApp.Application.Abstractions.Persistence;
+using SteamApp.Application.Abstractions.Services;
+using SteamApp.Application.Common.Exceptions;
 using SteamApp.Contracts.ManualCheck;
 using SteamApp.Contracts.Pagination;
-using SteamApp.Domain.Enums;
-using SteamApp.Application.Abstractions.Services;
 using SteamApp.WebAPI.Endpoints.Controllers;
-using SteamApp.Application.Common.Exceptions;
 using SteamApp.WebAPI.Security;
+using Wire = SteamApp.Contracts.Enums;
 
 namespace SteamApp.Tests.Controllers;
 
@@ -27,7 +26,11 @@ public sealed class ManualChecksControllerTests
         var request = new ManualCheckHistoryPageQuery { GameId = 440, PageNumber = 2 };
         var page = new PagedResponse<ManualCheckRunSummaryDto>
         {
-            Items = [Summary(55)], PageNumber = 2, PageSize = 20, TotalCount = 21, TotalPages = 2
+            Items = [Summary(55)],
+            PageNumber = 2,
+            PageSize = 20,
+            TotalCount = 21,
+            TotalPages = 2
         };
         data.Setup(x => x.GetRunHistoryAsync("test-user", request, It.IsAny<CancellationToken>()))
             .ReturnsAsync(page);

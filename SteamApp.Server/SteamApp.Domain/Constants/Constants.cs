@@ -1,4 +1,4 @@
-﻿namespace SteamApp.Domain.Constants;
+namespace SteamApp.Domain.Constants;
 
 public class Constants
 {
@@ -10,7 +10,7 @@ public class Constants
     public const string FIRST_PAGE_URL_PART_2 = "/render/?query=&start=0&count=10&country=BG&language=english&currency=3";
 
     // 0 - gameId, 1 - itemName
-    public const string STEAM_GAME_LISTING_URL= "https://steamcommunity.com/market/listings/{0}/{1}/render/?query=&start=0&count=10&country=BG&language=english&currency=3";
+    public const string STEAM_GAME_LISTING_URL = "https://steamcommunity.com/market/listings/{0}/{1}/render/?query=&start=0&count=10&country=BG&language=english&currency=3";
 
     //Add Start between, 20 calls per minute 
     public const string JSON_100_LISTINGS_URL_PART_1 = "https://steamcommunity.com/market/search/render?norender=1&start={0}";
@@ -38,7 +38,7 @@ public class Constants
 
     public const string RESULTLINK = "resultlink_";
     public const string RESULT = "result_";
-    public const string _IMAGE  = "_image";
+    public const string _IMAGE = "_image";
 
 
     public const string MARKET_LISTING_ROW_LINK_CLASS_NAME = "market_listing_row_link";

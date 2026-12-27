@@ -7,7 +7,6 @@ import { AuthService, MfaChallenge, MfaMethod } from '../../services';
 @Component({
   selector: 'steam-mfa-challenge',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styleUrl: './login.component.scss',
   template: `
     <form class="general-form login-form" (submit)="$event.preventDefault(); verify(code.value)">
       <h2>Verify your sign-in</h2>

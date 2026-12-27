@@ -1,18 +1,17 @@
 using Microsoft.AspNetCore.Identity;
-using SteamApp.WebAPI.Security;
-using Wire = SteamApp.Contracts.Enums;
-using SteamApp.Infrastructure.Persistence.Repositories;
 using Microsoft.Extensions.Logging.Abstractions;
 using Newtonsoft.Json;
-using SteamApp.Contracts.AutomaticQueue;
+using SteamApp.Application.Common.Exceptions;
 using SteamApp.Application.DTOs.AutomaticQueue;
+using SteamApp.Contracts.AutomaticQueue;
 using SteamApp.Contracts.ManualCheck;
-using SteamApp.Application.DTOs.ManualCheck;
 using SteamApp.Domain.Entities;
 using SteamApp.Domain.Enums;
+using SteamApp.Infrastructure.Persistence.Repositories;
 using SteamApp.Tests.TestSupport;
-using SteamApp.Application.Common.Exceptions;
+using SteamApp.WebAPI.Security;
 using SteamApp.WebAPI.Workers;
+using Wire = SteamApp.Contracts.Enums;
 
 namespace SteamApp.Tests.Services;
 
@@ -340,6 +339,70 @@ public sealed class AutomaticQueueDataServiceTests
         });
     }
 
+    [TestCase(false, false)]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    public async Task RequeueAsync_RepeatedBlocks_MovesToTailAndRestoresNextBlock(bool alreadySkipped, bool lastClaimed)
+    {
+        using var database = TestDb.CreateSeededDatabase();
+        PrepareManualSource(database);
+        database.Context.Products.Add(new Product { Id = 99, GameId = 1, Name = "Second", IsActive = true });
+        database.Context.GameUrlsProducts.Add(new GameUrlProducts { ProductId = 99, GameUrlId = 1 });
+        database.Context.SaveChanges();
+        var token = CancellationToken.None;
+        var user = TestDb.TestUserId;
+        var time = new MutableTimeProvider(DateTimeOffset.UtcNow);
+        var checks = new ManualCheckDataService(database.Factory, time);
+        var preset = await checks.CreatePresetAsync(Preset("Repeated"), token);
+        var service = CreateService(database, checks, time);
+        var definition = await service.CreateDefinitionAsync(user, new AutomaticQueueWriteDto
+        {
+            Name = "Repeated",
+            Blocks = [ManualBlock(preset.Id, [1, 99]), ManualBlock(preset.Id, [1, 99])]
+        }, token);
+        var queue = await service.StartRunAsync(definition.Id, user, token);
+        await service.ProcessActiveRunsAsync(token);
+        var active = await service.GetRunAsync(queue.Id, user, token);
+        var child = active!.Blocks[0].ManualCheckRunId!.Value;
+        var snapshot = (await checks.MarkRunningAndGetRunAsync(child, token))!.Setup;
+        var skipped = snapshot.Products.First().ProductId;
+        var other = snapshot.Products.Last().ProductId;
+        Assert.That(other, Is.Not.EqualTo(skipped));
+        Assert.That(await checks.SkipAsync(user, queue.Id, true, 1, skipped, false, token), Is.True);
+        if (alreadySkipped)
+        {
+            Assert.That(await checks.ClaimAndSkipAsync(child, 0, snapshot, token), Is.True);
+        }
+        if (lastClaimed)
+        {
+            Assert.That(await checks.ClaimAndSkipAsync(child, 1, snapshot, token), Is.False);
+        }
+        Assert.That(await checks.RequeueAsync("other", queue.Id, true, 1, skipped, token), Is.False);
+        Assert.That(await checks.RequeueAsync(user, queue.Id, true, 1, skipped, token), Is.True);
+        Assert.That(await checks.RequeueAsync(user, queue.Id, true, 1, skipped, token), Is.False);
+        var cursor = alreadySkipped ? 1 : 0;
+        if (lastClaimed)
+        {
+            snapshot = (await checks.GetRunAsync(child, token))!.Setup;
+        }
+        else
+        {
+            Assert.That(await checks.ClaimAndSkipAsync(child, cursor, snapshot, token), Is.False);
+        }
+        Assert.That(snapshot.Products.Skip(cursor).Select(x => x.ProductId), Is.EqualTo(new[] { other, skipped }));
+        Assert.That(await checks.ClaimAndSkipAsync(child, cursor + 1, snapshot, token), Is.False);
+        await checks.CompleteAsync(child, ManualCheckRunStatusEnum.Succeeded, new(), token);
+
+        await service.ProcessActiveRunsAsync(token);
+        await service.ProcessActiveRunsAsync(token);
+        var next = await service.GetRunAsync(queue.Id, user, token);
+        var second = next!.Blocks[1].ManualCheckRunId!.Value;
+        var repeated = (await checks.MarkRunningAndGetRunAsync(second, token))!.Setup;
+        Assert.That(repeated.Products.Count(x => x.ProductId == skipped), Is.EqualTo(1));
+        var index = repeated.Products.FindIndex(x => x.ProductId == skipped);
+        Assert.That(await checks.ClaimAndSkipAsync(second, index, repeated, token), Is.False);
+    }
+
     [Test]
     public async Task ProcessActiveRuns_ManualDelayManual_UsesTimeProviderAndContinuesAfterFailure()
     {
@@ -645,10 +708,10 @@ public sealed class AutomaticQueueDataServiceTests
 
     private sealed class MutableTimeProvider(DateTimeOffset utcNow) : TimeProvider
     {
-        private DateTimeOffset current = utcNow;
+        private DateTimeOffset _current = utcNow;
 
-        public override DateTimeOffset GetUtcNow() => current;
+        public override DateTimeOffset GetUtcNow() => _current;
 
-        public void Advance(TimeSpan duration) => current = current.Add(duration);
+        public void Advance(TimeSpan duration) => _current = _current.Add(duration);
     }
 }

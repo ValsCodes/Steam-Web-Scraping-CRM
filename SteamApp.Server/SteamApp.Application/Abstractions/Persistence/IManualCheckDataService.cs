@@ -7,7 +7,8 @@ namespace SteamApp.Application.Abstractions.Persistence;
 
 public interface IManualCheckDataService
 {
-    Task<bool> ClaimAndSkipAsync(long runId, int index, long productId, CancellationToken cancellationToken);
+    Task<bool> ClaimAndSkipAsync(long runId, int index, ManualCheckSetupDto setup, CancellationToken cancellationToken);
+    Task<bool> RequeueAsync(string userId, long id, bool isQueue, long listId, long productId, CancellationToken cancellationToken);
     Task<List<PendingProduct>> PendingAsync(string userId, long id, bool isQueue, CancellationToken cancellationToken);
     Task<bool> SkipAsync(string userId, long id, bool isQueue, long listId, long productId, bool persistent, CancellationToken cancellationToken);
     Task<List<long>> ExclusionsAsync(string userId, long listId, CancellationToken cancellationToken);

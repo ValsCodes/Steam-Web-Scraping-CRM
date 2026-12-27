@@ -5,7 +5,7 @@ namespace SteamApp.WebAPI.Observability;
 
 internal sealed class TelemetryPrivacyProcessor : BaseProcessor<Activity>
 {
-    private static readonly string[] SensitiveAttributeNames =
+    private static readonly string[] _sensitiveAttributeNames =
     [
         "db.statement",
         "db.query.text",
@@ -18,7 +18,7 @@ internal sealed class TelemetryPrivacyProcessor : BaseProcessor<Activity>
 
     public override void OnEnd(Activity activity)
     {
-        foreach (var attributeName in SensitiveAttributeNames)
+        foreach (var attributeName in _sensitiveAttributeNames)
         {
             activity.SetTag(attributeName, null);
         }

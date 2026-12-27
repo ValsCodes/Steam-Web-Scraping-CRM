@@ -28,7 +28,6 @@ type PanelView = 'list' | 'create' | 'edit';
   standalone: true,
   imports: [A11yModule, CommonModule, DragDropModule, ExternalLinkDirective, MatTooltipModule, WatchListForm],
   templateUrl: './watch-list-panel.component.html',
-  styleUrl: './watch-list-panel.component.scss',
 })
 export class WatchListPanelComponent {
   readonly openableExternalUrl = openableExternalUrl;

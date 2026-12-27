@@ -33,14 +33,13 @@ describe('FaqPage', () => {
     expect(text).toContain('Does the app open external Steam or third-party links?');
   });
 
-  it('links visitors to the About and Pricing pages from the hero', () => {
+  it('links visitors to the About page from the hero', () => {
     const element = fixture.nativeElement as HTMLElement;
     const links = Array.from(element.querySelectorAll<HTMLAnchorElement>('.faq-hero__actions a'));
 
     expect(links.map((link) => link.textContent?.trim())).toEqual([
       'About SteamApp',
-      'Compare Plans',
     ]);
-    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/about', '/pricing']);
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/about']);
   });
 });

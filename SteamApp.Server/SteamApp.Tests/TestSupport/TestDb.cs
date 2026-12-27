@@ -12,7 +12,7 @@ namespace SteamApp.Tests.TestSupport;
 public static class TestDb
 {
     public const string TestUserId = "test-user";
-    private static readonly InMemoryDatabaseRoot SharedRoot = new();
+    private static readonly InMemoryDatabaseRoot _sharedRoot = new();
 
     public static ApplicationDbContext CreateContext(string? databaseName = null)
     {
@@ -21,7 +21,7 @@ public static class TestDb
 
     public static TestDatabase CreateDatabase()
     {
-        var options = CreateOptions(root: SharedRoot);
+        var options = CreateOptions(root: _sharedRoot);
         var db = CreateContext(options);
 
         return new TestDatabase(db, new TestDbContextFactory(options));
@@ -38,12 +38,36 @@ public static class TestDb
 
     private static void SeedLegacyOwnedCatalog(ApplicationDbContext db)
     {
-        foreach (var game in db.Games) game.UserId = TestUserId;
-        foreach (var gameUrl in db.GameUrls) gameUrl.UserId = TestUserId;
-        foreach (var product in db.Products) product.UserId = TestUserId;
-        foreach (var pixel in db.Pixels) pixel.UserId = TestUserId;
-        foreach (var tag in db.Tags) tag.UserId = TestUserId;
-        foreach (var itemGroup in db.ItemGroups) itemGroup.UserId = TestUserId;
+        foreach (var game in db.Games)
+        {
+            game.UserId = TestUserId;
+        }
+
+        foreach (var gameUrl in db.GameUrls)
+        {
+            gameUrl.UserId = TestUserId;
+        }
+
+        foreach (var product in db.Products)
+        {
+            product.UserId = TestUserId;
+        }
+
+        foreach (var pixel in db.Pixels)
+        {
+            pixel.UserId = TestUserId;
+        }
+
+        foreach (var tag in db.Tags)
+        {
+            tag.UserId = TestUserId;
+        }
+
+        foreach (var itemGroup in db.ItemGroups)
+        {
+            itemGroup.UserId = TestUserId;
+        }
+
         db.SaveChanges();
     }
 

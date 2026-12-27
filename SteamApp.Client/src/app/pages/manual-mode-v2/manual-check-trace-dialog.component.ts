@@ -290,51 +290,6 @@ export interface ManualCheckTraceDialogData {
       <button mat-flat-button type="button" (click)="dialogRef.close()">Close</button>
     </mat-dialog-actions>
   `,
-  styles: [`
-    .manual-check-trace { min-width: min(64rem, 90vw); }
-    .manual-check-trace__intro { margin: 0 0 1rem; color: #64748b; overflow-wrap: anywhere; }
-    .manual-check-trace__loading { display: flex; min-height: 12rem; align-items: center; justify-content: center; color: #64748b; }
-    .manual-check-trace__tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 1rem; }
-    .manual-check-trace__tab--active { background: #dbeafe; border-color: #93c5fd; }
-    .manual-check-trace__timeline { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; margin: 0 0 1rem; }
-    .manual-check-trace__timeline div { border-radius: .375rem; background: #f8fafc; padding: .65rem; }
-    .manual-check-trace__timeline dt { color: #64748b; font-size: .75rem; text-transform: uppercase; }
-    .manual-check-trace__timeline dd { margin: .2rem 0 0; }
-    .manual-check-trace__panel { display: flex; flex-direction: column; gap: .75rem; }
-    .manual-check-trace__panel h3, .manual-check-trace__record h3 { margin: 0; }
-    .manual-check-trace__callout { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; border: 1px solid #cbd5e1; border-radius: .375rem; background: #f8fafc; padding: .75rem; color: #334155; }
-    .manual-check-trace__callout--error { border-color: #fecaca; background: #fef2f2; color: #991b1b; }
-    .manual-check-trace__result-filters { display: flex; flex-wrap: wrap; gap: .5rem; }
-    .manual-check-trace__result-filter--active { background: #dbeafe; border-color: #93c5fd; }
-    .manual-check-trace__product-results-wrap { overflow: auto; border: 1px solid #e2e8f0; border-radius: .5rem; }
-    table { width: 100%; border-collapse: collapse; font-size: .875rem; }
-    th, td { border-bottom: 1px solid #e2e8f0; padding: .7rem; text-align: left; vertical-align: top; }
-    th { color: #475569; position: sticky; top: 0; z-index: 1; background: #f8fafc; }
-    tbody tr:last-child td { border-bottom: 0; }
-    small, .manual-check-trace__muted { color: #64748b; }
-    .manual-check-trace__result-status { display: inline-block; border-radius: 999px; background: #e2e8f0; padding: .2rem .5rem; color: #475569; }
-    .manual-check-trace__result-status--matched { background: #dcfce7; color: #166534; }
-    .manual-check-trace__price--matched { color: #166534; font-weight: 600; }
-    .manual-check-trace__price--failed { color: #b91c1c; font-weight: 600; }
-    .manual-check-trace__result-status--failed { background: #fee2e2; color: #991b1b; }
-    .table-actions-cell { display: flex; justify-content: center; }
-    .manual-check-trace__expression { display: flex; flex-direction: column; gap: .4rem; border-left: 4px solid #60a5fa; border-radius: .25rem; background: #eff6ff; padding: .75rem; }
-    .manual-check-trace__expression code { overflow-wrap: anywhere; color: #1e3a8a; white-space: normal; }
-    .manual-check-trace__error-list { display: grid; gap: .75rem; }
-    .manual-check-trace__record { border: 1px solid #e2e8f0; border-radius: .375rem; padding: .75rem; }
-    .manual-check-trace__record p { margin: .35rem 0; }
-    .manual-check-trace__record--error { border-color: #fecaca; background: #fffafa; }
-    .manual-check-trace__record-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
-    .manual-check-trace__badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .35rem; }
-    .manual-check-trace__badges span { border-radius: 999px; background: #fee2e2; padding: .15rem .45rem; color: #991b1b; font-size: .75rem; }
-    .manual-check-trace__record small { display: block; margin-top: .35rem; }
-    .manual-check-trace__record code { display: block; margin-top: .5rem; overflow-wrap: anywhere; color: #475569; white-space: normal; }
-    @media (max-width: 800px) {
-      .manual-check-trace { min-width: 0; }
-      .manual-check-trace__timeline { grid-template-columns: 1fr; }
-      .manual-check-trace__record-heading { flex-direction: column; }
-    }
-  `],
 })
 export class ManualCheckTraceDialogComponent implements OnInit {
   private readonly auth = inject(AuthService);

@@ -1,9 +1,8 @@
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
 using System.Data.Common;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using SteamApp.Infrastructure.Identity;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace SteamApp.Infrastructure.Identity;
 
@@ -13,7 +12,7 @@ public sealed class IdentityRoleInitializer(
     IConfiguration configuration,
     ILogger<IdentityRoleInitializer> logger)
 {
-    private static readonly string[] RequiredRoles =
+    private static readonly string[] _requiredRoles =
     [
         ApplicationRoles.User,
         ApplicationRoles.Admin
@@ -23,7 +22,7 @@ public sealed class IdentityRoleInitializer(
     {
         try
         {
-            foreach (var role in RequiredRoles)
+            foreach (var role in _requiredRoles)
             {
                 await EnsureRoleExistsAsync(role);
             }

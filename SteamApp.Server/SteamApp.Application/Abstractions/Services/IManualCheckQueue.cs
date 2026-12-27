@@ -1,4 +1,3 @@
-using SteamApp.Contracts.ManualCheck;
 using SteamApp.Application.DTOs.ManualCheck;
 
 namespace SteamApp.Application.Abstractions.Services;

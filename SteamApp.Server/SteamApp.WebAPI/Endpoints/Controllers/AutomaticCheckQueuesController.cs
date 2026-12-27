@@ -1,10 +1,9 @@
-using SteamApp.Application.Abstractions.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using SteamApp.Contracts.AutomaticQueue;
-using SteamApp.Application.Abstractions.Services;
+using SteamApp.Application.Abstractions.Persistence;
 using SteamApp.Application.Common.Exceptions;
+using SteamApp.Contracts.AutomaticQueue;
 using SteamApp.WebAPI.Security;
 
 namespace SteamApp.WebAPI.Endpoints.Controllers;
@@ -29,7 +28,11 @@ public sealed class AutomaticCheckQueuesController(
     public async Task<IActionResult> GetDefinition(long id, CancellationToken cancellationToken)
     {
         var userId = User.GetUserId();
-        if (userId is null) return Unauthorized();
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
         var result = await dataService.GetDefinitionAsync(id, userId, cancellationToken);
         return result is null ? NotFound() : Ok(result);
     }
@@ -38,7 +41,11 @@ public sealed class AutomaticCheckQueuesController(
     public async Task<IActionResult> CreateDefinition([FromBody] AutomaticQueueWriteDto input, CancellationToken cancellationToken)
     {
         var userId = User.GetUserId();
-        if (userId is null) return Unauthorized();
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
         try
         {
             var result = await dataService.CreateDefinitionAsync(userId, input, cancellationToken);
@@ -54,7 +61,11 @@ public sealed class AutomaticCheckQueuesController(
     public async Task<IActionResult> UpdateDefinition(long id, [FromBody] AutomaticQueueWriteDto input, CancellationToken cancellationToken)
     {
         var userId = User.GetUserId();
-        if (userId is null) return Unauthorized();
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
         try
         {
             return Ok(await dataService.UpdateDefinitionAsync(id, userId, input, cancellationToken));
@@ -69,7 +80,11 @@ public sealed class AutomaticCheckQueuesController(
     public async Task<IActionResult> DeleteDefinition(long id, CancellationToken cancellationToken)
     {
         var userId = User.GetUserId();
-        if (userId is null) return Unauthorized();
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
         try
         {
             await dataService.DeleteDefinitionAsync(id, userId, cancellationToken);
@@ -86,7 +101,11 @@ public sealed class AutomaticCheckQueuesController(
     public async Task<IActionResult> StartRun(long id, CancellationToken cancellationToken, [FromQuery] bool checkExcludedOnce = false)
     {
         var userId = User.GetUserId();
-        if (userId is null) return Unauthorized();
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
         try
         {
             if (automationAccessService is not null)
@@ -114,7 +133,11 @@ public sealed class AutomaticCheckQueuesController(
     public async Task<IActionResult> CloneDefinition(long id, CancellationToken cancellationToken)
     {
         var userId = User.GetUserId();
-        if (userId is null) return Unauthorized();
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
         try
         {
             var result = await dataService.CloneDefinitionAsync(id, userId, cancellationToken);
@@ -137,7 +160,11 @@ public sealed class AutomaticCheckQueuesController(
     public async Task<IActionResult> GetRun(long id, CancellationToken cancellationToken)
     {
         var userId = User.GetUserId();
-        if (userId is null) return Unauthorized();
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
         var result = await dataService.GetRunAsync(id, userId, cancellationToken);
         return result is null ? NotFound() : Ok(result);
     }
@@ -161,7 +188,11 @@ public sealed class AutomaticCheckQueuesController(
         CancellationToken cancellationToken)
     {
         var userId = User.GetUserId();
-        if (userId is null) return Unauthorized();
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
         try
         {
             return Ok(await operation(id, userId, cancellationToken));
@@ -175,7 +206,11 @@ public sealed class AutomaticCheckQueuesController(
     private async Task<IActionResult> ContinueRunAsync(long id, CancellationToken cancellationToken)
     {
         var userId = User.GetUserId();
-        if (userId is null) return Unauthorized();
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
         try
         {
             if (automationAccessService is not null)

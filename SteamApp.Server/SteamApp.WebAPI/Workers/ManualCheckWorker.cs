@@ -2,7 +2,6 @@ using SteamApp.Application.Abstractions.Persistence;
 using SteamApp.Infrastructure.Observability;
 using System.Diagnostics;
 using SteamApp.Application.Abstractions.Services;
-using SteamApp.WebAPI.Observability;
 
 namespace SteamApp.WebAPI.Workers;
 

@@ -1,8 +1,7 @@
-namespace SteamApp.Contracts.Game
+namespace SteamApp.Contracts.Game;
+
+public sealed class GameUpdateStatusDto
 {
-    public sealed class GameUpdateStatusDto
-    {
-        public long Id { get; set; }
-        public bool IsActive { get; set; }
-    }
+    public long Id { get; set; }
+    public bool IsActive { get; set; }
 }

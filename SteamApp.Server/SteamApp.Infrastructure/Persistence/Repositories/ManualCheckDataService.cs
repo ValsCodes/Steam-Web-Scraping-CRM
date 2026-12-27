@@ -14,10 +14,7 @@ using SteamApp.Application.Common.Pagination;
 using SteamApp.Application.Utilities;
 using SteamApp.Domain.Entities;
 using SteamApp.Domain.Enums;
-using SteamApp.Infrastructure.Persistence;
-using SteamApp.Application.Abstractions.Services;
 using SteamApp.Application.Common.Exceptions;
-using SteamApp.Infrastructure.ExternalServices.ManualChecks;
 using SteamApp.Infrastructure.Observability;
 
 namespace SteamApp.Infrastructure.Persistence.Repositories;

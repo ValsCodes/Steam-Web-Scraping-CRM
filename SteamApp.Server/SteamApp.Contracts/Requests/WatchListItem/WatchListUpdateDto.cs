@@ -1,10 +1,9 @@
-﻿namespace SteamApp.Contracts.WatchListItem
+namespace SteamApp.Contracts.WatchListItem;
+
+public sealed class WatchListUpdateDto
 {
-    public sealed class WatchListUpdateDto
-    {
-        public long Id { get; set; }
-        public string? Name { get; set; }
-        public string? Url { get; set; }
-        public bool? IsActive { get; set; }
-    }
+    public long Id { get; set; }
+    public string? Name { get; set; }
+    public string? Url { get; set; }
+    public bool? IsActive { get; set; }
 }

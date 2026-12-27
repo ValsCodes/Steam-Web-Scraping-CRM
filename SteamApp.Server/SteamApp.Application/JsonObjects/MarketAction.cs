@@ -1,13 +1,12 @@
-﻿using Newtonsoft.Json;
+using Newtonsoft.Json;
 
-namespace SteamApp.Application.JsonObjects
+namespace SteamApp.Application.JsonObjects;
+
+public class MarketAction
 {
-    public class MarketAction
-    {
-        [JsonProperty("link")]
-        public string? Link { get; set; }
+    [JsonProperty("link")]
+    public string? Link { get; set; }
 
-        [JsonProperty("name")]
-        public string? Name { get; set; }
-    }
+    [JsonProperty("name")]
+    public string? Name { get; set; }
 }

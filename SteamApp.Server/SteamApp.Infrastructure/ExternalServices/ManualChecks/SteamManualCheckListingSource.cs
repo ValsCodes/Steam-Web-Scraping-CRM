@@ -23,7 +23,7 @@ public sealed class SteamManualCheckListingSource(
     IDistributedCache cache,
     ILogger<SteamManualCheckListingSource> logger) : IManualCheckListingSource
 {
-    private static readonly TimeSpan SteamListingCacheDuration = TimeSpan.FromMinutes(20);
+    private static readonly TimeSpan _steamListingCacheDuration = TimeSpan.FromMinutes(20);
 
     public TimeSpan DefaultCheckDelay => options.Value.DelayBetweenRequests;
 
@@ -105,7 +105,7 @@ public sealed class SteamManualCheckListingSource(
             await cache.SetJsonAsync(
                 cacheKey,
                 listing,
-                SteamListingCacheDuration,
+                _steamListingCacheDuration,
                 cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

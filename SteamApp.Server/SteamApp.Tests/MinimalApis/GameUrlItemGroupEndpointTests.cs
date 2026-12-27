@@ -1,10 +1,8 @@
-using SteamApp.Application.Common.Pagination;
 using System.Net;
-using System.Net.Http.Json;
 using SteamApp.Contracts.GameUrl;
+using SteamApp.Contracts.Pagination;
 using SteamApp.Domain.Entities;
 using SteamApp.Tests.TestSupport;
-using SteamApp.Contracts.Pagination;
 
 namespace SteamApp.Tests.MinimalApis;
 

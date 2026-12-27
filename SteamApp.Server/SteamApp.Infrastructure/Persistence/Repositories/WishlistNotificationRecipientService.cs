@@ -1,9 +1,6 @@
 using SteamApp.Application.Abstractions.Persistence;
 using Microsoft.EntityFrameworkCore;
-using SteamApp.Contracts.WishListItem;
 using SteamApp.Application.DTOs.WishListItem;
-using SteamApp.Infrastructure.Persistence;
-using SteamApp.Application.Abstractions.Services;
 
 namespace SteamApp.Infrastructure.Persistence.Repositories;
 

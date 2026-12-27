@@ -31,7 +31,7 @@ public sealed partial class ManualCheckDataService
         }
     }
 
-    public async Task<bool> ClaimAndSkipAsync(long runId, int index, long productId, CancellationToken cancellationToken)
+    public async Task<bool> ClaimAndSkipAsync(long runId, int index, ManualCheckSetupDto setup, CancellationToken cancellationToken)
     {
         await using var db = dbContextFactory.CreateDbContext();
         return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
@@ -40,25 +40,33 @@ public sealed partial class ManualCheckDataService
             await using var transaction = db.Database.IsRelational()
             ? await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
             : null;
-        var run = await db.ManualCheckRuns.SingleAsync(x => x.Id == runId, cancellationToken);
-        var queueId = await db.AutomaticQueueRunBlocks.Where(x => x.ManualCheckRunId == runId)
-            .Select(x => (long?)x.AutomaticQueueRunId).SingleOrDefaultAsync(cancellationToken);
-        var scopeId = queueId ?? runId;
-        var overrideSaved = DeserializeSetup(run.SetupJson).CheckOnceIds?.Contains(productId) == true;
-        var skip = await db.ProductExclusions.AnyAsync(x => x.UserId == run.UserId &&
-            x.GameUrlId == run.GameUrlId && x.ProductId == productId &&
-            ((x.RunId == 0 && !overrideSaved) || (x.IsQueue == queueId.HasValue && x.RunId == scopeId)), cancellationToken);
-        run.ClaimedProducts = index + 1;
-        if (skip)
-        {
-            run.SkippedProducts++;
-            run.CheckedProducts = index + 1;
-        }
-        await db.SaveChangesAsync(cancellationToken);
-        if (transaction is not null)
-        {
-            await transaction.CommitAsync(cancellationToken);
-        }
+            var run = await db.ManualCheckRuns.SingleAsync(x => x.Id == runId, cancellationToken);
+            var queueId = await db.AutomaticQueueRunBlocks.Where(x => x.ManualCheckRunId == runId)
+                .Select(x => (long?)x.AutomaticQueueRunId).SingleOrDefaultAsync(cancellationToken);
+            var scopeId = queueId ?? runId;
+            var snapshot = DeserializeSetup(run.SetupJson);
+            var productId = snapshot.Products[index].ProductId;
+            var overrideSaved = snapshot.CheckOnceIds?.Contains(productId) == true;
+            var skip = await db.ProductExclusions.AnyAsync(x => x.UserId == run.UserId &&
+                x.GameUrlId == run.GameUrlId && x.ProductId == productId &&
+                ((x.RunId == 0 && !overrideSaved) || (x.IsQueue == queueId.HasValue && x.RunId == scopeId)), cancellationToken);
+            run.ClaimedProducts = index + 1;
+            if (skip)
+            {
+                snapshot.SkippedIndexes ??= [];
+                snapshot.SkippedIndexes.Add(index);
+                run.SetupJson = JsonConvert.SerializeObject(snapshot, ContractJsonResolver.PersistenceSettings);
+                run.SkippedProducts++;
+                run.CheckedProducts = index + 1;
+            }
+            await db.SaveChangesAsync(cancellationToken);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+            // A requeue can change both the next product and the length of the live run.
+            setup.Products = snapshot.Products;
+            setup.SkippedIndexes = snapshot.SkippedIndexes;
             return skip;
         });
     }
@@ -70,7 +78,7 @@ public sealed partial class ManualCheckDataService
     }
 
     private static async Task<List<PendingProduct>> ReadPendingAsync(
-        ApplicationDbContext db, string userId, long id, bool isQueue, CancellationToken cancellationToken)
+        ApplicationDbContext db, string userId, long id, bool isQueue, CancellationToken cancellationToken, bool includeSkipped = true)
     {
         var setups = new List<(ManualCheckSetupDto Setup, int Cursor)>();
         if (isQueue)
@@ -118,11 +126,75 @@ public sealed partial class ManualCheckDataService
             .Select(x => new { x.GameUrlId, x.ProductId, x.RunId }).ToListAsync(cancellationToken);
         var keys = decisions.Select(x => (x.GameUrlId, x.ProductId, x.RunId)).ToHashSet();
         return setups.SelectMany(step => step.Setup.Products.Skip(step.Cursor)
+            .Concat(includeSkipped && step.Setup.SkippedIndexes is { } indexes
+                ? indexes.Select(index => step.Setup.Products[index])
+                : [])
             .Select(product => new PendingProduct(step.Setup.GameUrlId, step.Setup.GameUrlName,
                 product.ProductId, product.ProductName,
                 keys.Contains((step.Setup.GameUrlId, product.ProductId, 0L)),
                 keys.Contains((step.Setup.GameUrlId, product.ProductId, id)))))
             .DistinctBy(x => (x.GameUrlId, x.ProductId)).ToList();
+    }
+
+    public async Task<bool> RequeueAsync(
+        string userId, long id, bool isQueue, long listId, long productId, CancellationToken cancellationToken)
+    {
+        await using var db = dbContextFactory.CreateDbContext();
+        return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = db.Database.IsRelational()
+                ? await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
+                : null;
+            var pending = await ReadPendingAsync(db, userId, id, isQueue, cancellationToken);
+            var item = pending.Find(x => x.GameUrlId == listId && x.ProductId == productId);
+            if (item is not { Skipped: true, Excluded: false })
+            {
+                return false;
+            }
+
+            var runs = db.ManualCheckRuns.Where(x => x.UserId == userId && x.GameUrlId == listId &&
+                (x.Status == ManualCheckRunStatusEnum.Queued || x.Status == ManualCheckRunStatusEnum.Running ||
+                 x.Status == ManualCheckRunStatusEnum.Paused || x.Status == ManualCheckRunStatusEnum.PauseRequested));
+            var run = isQueue
+                ? await runs.OrderBy(x => x.AutomaticQueueRunBlock!.SortOrder).FirstOrDefaultAsync(x => x.AutomaticQueueRunBlock != null &&
+                    x.AutomaticQueueRunBlock.AutomaticQueueRunId == id &&
+                    x.AutomaticQueueRunBlock.Status <= AutomaticQueueBlockRunStatusEnum.Paused, cancellationToken)
+                : await runs.SingleOrDefaultAsync(x => x.Id == id && x.AutomaticQueueRunBlock == null, cancellationToken);
+
+            if (run is not null)
+            {
+                var setup = DeserializeSetup(run.SetupJson);
+                var cursor = Math.Max(run.CheckedProducts, run.ClaimedProducts);
+                var position = setup.Products.FindIndex(cursor, x => x.ProductId == productId);
+                if (position >= 0)
+                {
+                    var product = setup.Products[position];
+                    setup.Products.RemoveAt(position);
+                    setup.Products.Add(product);
+                }
+                else if (run.CheckedProducts < setup.Products.Count && setup.SkippedIndexes is { } skipped)
+                {
+                    var previous = skipped.LastOrDefault(i => setup.Products[i].ProductId == productId, -1);
+                    if (previous >= 0)
+                    {
+                        setup.Products.Add(setup.Products[previous]);
+                        run.TotalProducts++;
+                    }
+                }
+                run.SetupJson = JsonConvert.SerializeObject(setup, ContractJsonResolver.PersistenceSettings);
+            }
+
+            var decision = await db.ProductExclusions.SingleAsync(x => x.UserId == userId &&
+                x.GameUrlId == listId && x.ProductId == productId && x.IsQueue == isQueue && x.RunId == id, cancellationToken);
+            db.Remove(decision);
+            await db.SaveChangesAsync(cancellationToken);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+            return true;
+        });
     }
 
     public async Task<bool> SkipAsync(
@@ -135,31 +207,37 @@ public sealed partial class ManualCheckDataService
             await using var transaction = db.Database.IsRelational()
             ? await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
             : null;
-        var pending = await ReadPendingAsync(db, userId, id, isQueue, cancellationToken);
-        var item = pending.Find(x => x.GameUrlId == listId && x.ProductId == productId);
-        if (item is null)
-        {
-            return false;
-        }
-        if (!item.Skipped)
-        {
-            db.ProductExclusions.Add(new ProductExclusion
+            var pending = await ReadPendingAsync(db, userId, id, isQueue, cancellationToken, includeSkipped: false);
+            var item = pending.Find(x => x.GameUrlId == listId && x.ProductId == productId);
+            if (item is null || item.Skipped && !persistent)
             {
-                UserId = userId, GameUrlId = listId, ProductId = productId, IsQueue = isQueue, RunId = id
-            });
-        }
-        if (persistent && !item.Excluded)
-        {
-            db.ProductExclusions.Add(new ProductExclusion
+                return false;
+            }
+            if (!item.Skipped)
             {
-                UserId = userId, GameUrlId = listId, ProductId = productId
-            });
-        }
-        await db.SaveChangesAsync(cancellationToken);
-        if (transaction is not null)
-        {
-            await transaction.CommitAsync(cancellationToken);
-        }
+                db.ProductExclusions.Add(new ProductExclusion
+                {
+                    UserId = userId,
+                    GameUrlId = listId,
+                    ProductId = productId,
+                    IsQueue = isQueue,
+                    RunId = id
+                });
+            }
+            if (persistent && !item.Excluded)
+            {
+                db.ProductExclusions.Add(new ProductExclusion
+                {
+                    UserId = userId,
+                    GameUrlId = listId,
+                    ProductId = productId
+                });
+            }
+            await db.SaveChangesAsync(cancellationToken);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
             return true;
         });
     }

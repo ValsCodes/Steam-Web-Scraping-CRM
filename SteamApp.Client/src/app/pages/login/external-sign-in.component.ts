@@ -10,7 +10,6 @@ import { MfaChallengeComponent } from './mfa-challenge.component';
   selector: 'steam-external-sign-in',
   imports: [RouterLink, MfaChallengeComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styleUrl: './login.component.scss',
   template: `
     @if (mfaChallenge(); as challenge) {
       <steam-mfa-challenge [challenge]="challenge" (verified)="finishSignIn()" (restart)="restart()" />

@@ -1,4 +1,3 @@
-using SteamApp.Contracts.Common;
 using SteamApp.Contracts.ManualCheck;
 
 namespace SteamApp.Contracts.AutomaticQueue;

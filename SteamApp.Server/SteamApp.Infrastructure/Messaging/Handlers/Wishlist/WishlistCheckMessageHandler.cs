@@ -2,12 +2,10 @@ using SteamApp.Application.Features.Wishlist;
 using SteamApp.Application.Abstractions.Persistence;
 using Microsoft.Extensions.Logging;
 using SteamApp.Infrastructure.Observability;
-using SteamApp.Infrastructure.Persistence.Repositories;
 using System.Diagnostics;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Options;
 using SteamApp.Application.Caching;
-using SteamApp.Application.Abstractions.Services;
 using SteamApp.Infrastructure.Caching;
 using SteamApp.Application.Abstractions.Messaging;
 using SteamApp.Contracts.Events.Wishlist;
@@ -16,12 +14,13 @@ using SteamApp.Infrastructure.Messaging.RabbitMq.Options;
 namespace SteamApp.Infrastructure.Messaging.Handlers.Wishlist;
 
 /// <summary>
-/// Wishlist Check Message Publisher/Handler
+/// Runs a wishlist check and publishes its notifications.
 /// </summary>
 /// <param name="logger"></param>
 /// <param name="options"></param>
 /// <param name="cache"></param>
-/// <param name="wishlistService"></param>
+/// <param name="checkExecution">Executes the requested wishlist check.</param>
+/// <param name="recipientService">Resolves notification recipients.</param>
 /// <param name="messagePublisher"></param>
 public sealed class WishlistCheckMessageHandler(
     ILogger<WishlistCheckMessageHandler> logger,

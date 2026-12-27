@@ -1,6 +1,4 @@
-using Wire = SteamApp.Contracts.Enums;
-using SteamApp.Application.Features.Scraping;
-using SteamApp.Infrastructure.Persistence.Repositories;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -10,21 +8,21 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Moq;
 using Newtonsoft.Json;
+using SteamApp.Application.Abstractions.Messaging;
+using SteamApp.Application.Abstractions.Services;
 using SteamApp.Application.Caching;
+using SteamApp.Application.Features.Scraping;
+using SteamApp.Contracts.Events.Scraping;
 using SteamApp.Contracts.ScrapeHistory;
 using SteamApp.Contracts.WatchItem;
-using SteamApp.Contracts.WishListItem;
 using SteamApp.Domain.Entities;
 using SteamApp.Domain.Enums;
-using SteamApp.Infrastructure.Persistence;
-using SteamApp.Application.Abstractions.Services;
+using SteamApp.Infrastructure.Messaging.Handlers.Scraping;
+using SteamApp.Infrastructure.Messaging.RabbitMq.Options;
+using SteamApp.Infrastructure.Persistence.Repositories;
 using SteamApp.Tests.TestSupport;
 using SteamApp.WebAPI.Endpoints.Controllers;
-using SteamApp.Application.Abstractions.Messaging;
-using SteamApp.Infrastructure.Messaging.Handlers.Scraping;
-using SteamApp.Contracts.Events.Scraping;
-using SteamApp.Infrastructure.Messaging.RabbitMq.Options;
-using System.Security.Claims;
+using Wire = SteamApp.Contracts.Enums;
 
 namespace SteamApp.Tests.Controllers;
 

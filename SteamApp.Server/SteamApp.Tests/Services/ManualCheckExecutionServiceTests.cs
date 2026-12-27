@@ -99,6 +99,29 @@ public sealed class ManualCheckExecutionServiceTests
     }
 
     [Test]
+    public async Task ExecuteAsync_RequeueDuringFinalClaim_ProcessesAppendedItemOnce()
+    {
+        var token = CancellationToken.None;
+        var setup = Setup(Product(1, "First"), Product(2, "Second"));
+        var data = DataServiceMock(setup);
+        var handler = new HttpMessageHandlerStub((_, _) =>
+            JsonResponse(new Listing { Success = true, TotalCount = 0 }));
+        var worker = CreateService(handler, data.Object, maxAttempts: 1);
+        data.Setup(x => x.ClaimAndSkipAsync(16, 0, setup, token))
+            .Callback(() => setup.SkippedIndexes = [0])
+            .ReturnsAsync(true);
+        var tail = Setup(Product(1, "First"), Product(2, "Second"), Product(1, "First"));
+        data.Setup(x => x.GetRunAsync(16, token)).ReturnsAsync(new ManualCheckRunDetailDto { Setup = tail });
+
+        await worker.ExecuteAsync(16, token, CancellationToken.None);
+
+        data.Verify(x => x.ClaimAndSkipAsync(16, 2, setup, token), Times.Once);
+        data.Verify(x => x.UpdateProgressAsync(16, 3, It.IsAny<int>(), It.IsAny<int>(),
+            It.Is<ManualCheckRunResultsDto>(r => r.ProductTraces.Count == 2 &&
+                r.ProductTraces[0].ProductId == 2 && r.ProductTraces[1].ProductId == 1), token), Times.Once);
+    }
+
+    [Test]
     public async Task ExecuteAsync_NoListings_DoesNotRecordZeroAsAPriceRangeMatch()
     {
         var handler = new HttpMessageHandlerStub((_, _) =>

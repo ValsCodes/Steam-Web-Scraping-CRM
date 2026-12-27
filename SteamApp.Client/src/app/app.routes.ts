@@ -146,22 +146,6 @@ export const routes: Routes = [
     },
   },
   {
-    path: 'pricing',
-    loadComponent: () => import('./pages/pricing/pricing-page').then((m) => m.PricingPage),
-    title: 'Subscription Pricing',
-    data: {
-      seo: {
-        title: 'Subscription Pricing',
-        description:
-          'Compare SteamApp plans for catalog context, market checks, monitoring, history, and workflow automation.',
-        canonicalPath: '/pricing',
-        robots: PUBLIC_ROBOTS,
-        imagePath: '/assets/brand/steam-app-social.svg',
-        type: 'website',
-      },
-    },
-  },
-  {
     path: 'about',
     loadComponent: () => import('./pages/about/about-page').then((m) => m.AboutPage),
     title: 'About',
@@ -315,15 +299,6 @@ export const routes: Routes = [
         },
       },
       {
-        path: 'feedback',
-        loadComponent: () =>
-          import('./pages/feedback/feedback-requests-view/feedback-requests-view').then(
-            (m) => m.FeedbackRequestsView,
-          ),
-        title: 'Feedback Requests',
-        data: { seo: { title: 'Feedback Requests', canonicalPath: '/feedback' } },
-      },
-      {
         path: 'feedback/create',
         loadComponent: () =>
           import('./pages/feedback/feedback-request-form/feedback-request-form').then(
@@ -410,27 +385,27 @@ export const routes: Routes = [
         title: 'Edit Product',
         data: { roles: ['Admin'], seo: { title: 'Edit Product', canonicalPath: '/products/edit' } },
       },
-      {
-        path: 'watch-list',
-        loadComponent: () =>
-          import('./pages/watch-list/watch-lists-view/watch-lists-view').then((m) => m.WatchListsView),
-        title: 'Watch List',
-        data: { seo: { title: 'Watch List', canonicalPath: '/watch-list' } },
-      },
-      {
-        path: 'watch-list/create',
-        loadComponent: () =>
-          import('./pages/watch-list/watch-list-form/watch-list-form').then((m) => m.WatchListForm),
-        title: 'Create Watch List Item',
-        data: { seo: { title: 'Create Watch List Item', canonicalPath: '/watch-list/create' } },
-      },
-      {
-        path: 'watch-list/edit/:id',
-        loadComponent: () =>
-          import('./pages/watch-list/watch-list-form/watch-list-form').then((m) => m.WatchListForm),
-        title: 'Edit Watch List Item',
-        data: { seo: { title: 'Edit Watch List Item', canonicalPath: '/watch-list/edit' } },
-      },
+      // {
+      // path: 'watch-list',
+      // loadComponent: () =>
+      // import('./pages/watch-list/watch-lists-view/watch-lists-view').then((m) => m.WatchListsView),
+      // title: 'Watch List',
+      // data: { seo: { title: 'Watch List', canonicalPath: '/watch-list' } },
+      // },
+      // {
+      // path: 'watch-list/create',
+      // loadComponent: () =>
+      // import('./pages/watch-list/watch-list-form/watch-list-form').then((m) => m.WatchListForm),
+      // title: 'Create Watch List Item',
+      // data: { seo: { title: 'Create Watch List Item', canonicalPath: '/watch-list/create' } },
+      // },
+      // {
+      // path: 'watch-list/edit/:id',
+      // loadComponent: () =>
+      // import('./pages/watch-list/watch-list-form/watch-list-form').then((m) => m.WatchListForm),
+      // title: 'Edit Watch List Item',
+      // data: { seo: { title: 'Edit Watch List Item', canonicalPath: '/watch-list/edit' } },
+      // },
       {
         path: 'tags',
         loadComponent: () => import('./pages/tag/tags-view/tags-view').then((m) => m.TagsView),

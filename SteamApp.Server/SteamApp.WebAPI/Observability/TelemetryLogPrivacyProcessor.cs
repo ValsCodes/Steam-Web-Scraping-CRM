@@ -5,7 +5,7 @@ namespace SteamApp.WebAPI.Observability;
 
 internal sealed class TelemetryLogPrivacyProcessor : BaseProcessor<LogRecord>
 {
-    private static readonly string[] SensitiveAttributeFragments =
+    private static readonly string[] _sensitiveAttributeFragments =
     [
         "account",
         "authorization",
@@ -45,7 +45,7 @@ internal sealed class TelemetryLogPrivacyProcessor : BaseProcessor<LogRecord>
 
     private static bool IsSensitive(string attributeName)
     {
-        return SensitiveAttributeFragments.Any(fragment =>
+        return _sensitiveAttributeFragments.Any(fragment =>
             attributeName.Contains(fragment, StringComparison.OrdinalIgnoreCase));
     }
 }

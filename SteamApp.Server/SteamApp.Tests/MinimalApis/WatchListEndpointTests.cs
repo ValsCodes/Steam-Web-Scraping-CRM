@@ -1,7 +1,6 @@
 using System.Net;
-using System.Net.Http.Json;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using SteamApp.Contracts.WatchListItem;
 using SteamApp.Infrastructure.Persistence;
 using SteamApp.Tests.TestSupport;

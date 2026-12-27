@@ -1,16 +1,14 @@
-using SteamApp.Application.Abstractions.Persistence;
-using SteamApp.Infrastructure.Observability;
 using System.Diagnostics;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Options;
-using SteamApp.Application.Caching;
 using SteamApp.Application.Abstractions;
-using SteamApp.Application.Abstractions.Services;
-using SteamApp.Infrastructure.Caching;
 using SteamApp.Application.Abstractions.Messaging;
+using SteamApp.Application.Abstractions.Persistence;
+using SteamApp.Application.Caching;
 using SteamApp.Contracts.Events.Wishlist;
+using SteamApp.Infrastructure.Caching;
 using SteamApp.Infrastructure.Messaging.RabbitMq.Options;
-using SteamApp.WebAPI.Observability;
+using SteamApp.Infrastructure.Observability;
 
 namespace SteamApp.WebAPI.Workers;
 
@@ -21,7 +19,7 @@ public class WishlistCheckJob(
     IMessagePublisher messagePublisher,
     IWishlistNotificationRecipientService recipientService) : IJobService
 {
-    private static readonly TimeSpan QueuedMarkerTtl = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan _queuedMarkerTtl = TimeSpan.FromMinutes(5);
     private readonly RabbitMqOptions _options = options.Value;
 
     public async Task RunAsync(CancellationToken ct)
@@ -62,7 +60,7 @@ public class WishlistCheckJob(
                         message,
                         ct);
 
-                    await cache.SetMarkerAsync(queuedCacheKey, QueuedMarkerTtl, ct);
+                    await cache.SetMarkerAsync(queuedCacheKey, _queuedMarkerTtl, ct);
 
                     log.LogInformation(
                         "WishlistCheckJob queued an active wishlist item.");

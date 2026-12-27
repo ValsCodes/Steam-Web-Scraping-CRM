@@ -6,7 +6,7 @@ namespace SteamApp.WebAPI.Security;
 
 public sealed class AccountMutation(ApplicationDbContext db, IConfiguration configuration)
 {
-    private static readonly SemaphoreSlim NonRelationalGate = new(1, 1);
+    private static readonly SemaphoreSlim _nonRelationalGate = new(1, 1);
 
     public bool IsConfiguredAdmin(string userId) =>
         configuration.GetSection("Authentication:AdminUserIds").Get<string[]>()?.Any(
@@ -16,14 +16,14 @@ public sealed class AccountMutation(ApplicationDbContext db, IConfiguration conf
     {
         if (!db.Database.IsRelational())
         {
-            await NonRelationalGate.WaitAsync(cancellationToken);
+            await _nonRelationalGate.WaitAsync(cancellationToken);
             try
             {
                 return await operation();
             }
             finally
             {
-                NonRelationalGate.Release();
+                _nonRelationalGate.Release();
             }
         }
 

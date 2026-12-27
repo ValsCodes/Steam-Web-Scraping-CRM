@@ -1,4 +1,3 @@
-using SteamApp.Contracts.Requests;
 using System.Globalization;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -9,8 +8,9 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
-using SteamApp.Application.Common.Results;
 using SteamApp.Application.Abstractions.Services;
+using SteamApp.Application.Common.Results;
+using SteamApp.Contracts.Requests;
 using SteamApp.Infrastructure.Identity;
 using SteamApp.WebAPI.Security;
 
@@ -18,7 +18,7 @@ namespace SteamApp.WebAPI.Endpoints.Controllers;
 
 public partial class AuthController
 {
-    private static readonly TimeSpan RecentSignInWindow = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan _recentSignInWindow = TimeSpan.FromMinutes(5);
 
     [HttpGet("external/providers")]
     [EnableRateLimiting(SecurityPolicies.ApiRateLimit)]
@@ -286,7 +286,7 @@ public partial class AuthController
         return User.Identity?.IsAuthenticated == true &&
             User.HasClaim("scope", SecurityPolicies.UserScope) &&
             GetAuthenticationTime() is { } signedIn &&
-            signedIn <= now.Add(MaximumClockSkew) && signedIn.Add(RecentSignInWindow) > now;
+            signedIn <= now.Add(_maximumClockSkew) && signedIn.Add(_recentSignInWindow) > now;
     }
 
     private IActionResult RecentSignInRequired() =>

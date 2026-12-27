@@ -1,4 +1,3 @@
-using SteamApp.Contracts.Requests;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -8,8 +7,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using OtpNet;
 using SteamApp.Application.Common.Results;
-using SteamApp.Infrastructure.Persistence;
+using SteamApp.Contracts.Requests;
 using SteamApp.Infrastructure.Identity;
+using SteamApp.Infrastructure.Persistence;
 
 namespace SteamApp.WebAPI.Security;
 
@@ -21,7 +21,7 @@ public sealed class AuthenticatorMfa(
 {
     private const string LoginProvider = "SteamApp";
     private const string TokenName = "AuthenticatorMfa";
-    private static readonly VerificationWindow CodeWindow = new(previous: 1, future: 1);
+    private static readonly VerificationWindow _codeWindow = new(previous: 1, future: 1);
 
     internal async Task<int> CountRecoveryCodesAsync(string userId, CancellationToken ct)
     {
@@ -166,7 +166,7 @@ public sealed class AuthenticatorMfa(
     {
         step = 0;
         return code.Length == 6 && code.All(char.IsAsciiDigit) &&
-            new Totp(Base32Encoding.ToBytes(key)).VerifyTotp(timeProvider.GetUtcNow().UtcDateTime, code, out step, CodeWindow);
+            new Totp(Base32Encoding.ToBytes(key)).VerifyTotp(timeProvider.GetUtcNow().UtcDateTime, code, out step, _codeWindow);
     }
 
     private void RecordFailure(ApplicationUser user)

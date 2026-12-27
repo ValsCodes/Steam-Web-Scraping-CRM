@@ -57,12 +57,12 @@ export class FeedbackSendPage {
         }),
       )
       .subscribe(() => {
-        this.router.navigate(['/feedback']);
+        this.router.navigate(['/profile']);
       });
   }
 
   cancel(): void {
-    this.router.navigate(['/feedback']);
+    this.router.navigate(['/profile']);
   }
 
   private createPayload(): CreateFeedbackRequest {

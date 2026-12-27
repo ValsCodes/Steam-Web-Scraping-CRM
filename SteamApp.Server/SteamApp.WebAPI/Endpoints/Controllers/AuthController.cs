@@ -1,3 +1,8 @@
+using System.Globalization;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -6,14 +11,9 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using SteamApp.Contracts.Authentication;
-using SteamApp.Infrastructure.Persistence;
 using SteamApp.Infrastructure.Identity;
+using SteamApp.Infrastructure.Persistence;
 using SteamApp.WebAPI.Security;
-using System.IdentityModel.Tokens.Jwt;
-using System.Globalization;
-using System.Security.Claims;
-using System.Security.Cryptography;
-using System.Text;
 
 namespace SteamApp.WebAPI.Endpoints.Controllers;
 
@@ -32,8 +32,8 @@ public partial class AuthController(
 {
     private const string AuthenticationTimeClaim = "auth_time";
     private const string ExternalProviderClaim = "steamapp_external_provider";
-    private static readonly TimeSpan MaximumClockSkew = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan MaximumUserSessionDuration = TimeSpan.FromHours(1);
+    private static readonly TimeSpan _maximumClockSkew = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan _maximumUserSessionDuration = TimeSpan.FromHours(1);
 
     [HttpPost("token")]
     [AllowAnonymous]
@@ -44,7 +44,9 @@ public partial class AuthController(
             ClientSecretMatches(c, req.ClientSecret));
 
         if (client == null)
+        {
             return Unauthorized("Invalid client credentials.");
+        }
 
         var claims = new[]
         {
@@ -108,17 +110,23 @@ public partial class AuthController(
             ?? await userManager.FindByNameAsync(emailOrUserName);
 
         if (user == null)
+        {
             return Unauthorized("Invalid user credentials.");
+        }
 
         var result = user.TwoFactorEnabled
             ? await CheckMfaPasswordAsync(user, req.Password)
             : await signInManager.CheckPasswordSignInAsync(user, req.Password, lockoutOnFailure: true);
 
         if (result.IsLockedOut)
+        {
             return Unauthorized("User account is locked out.");
+        }
 
         if (!result.Succeeded)
+        {
             return Unauthorized("Invalid user credentials.");
+        }
 
         return await FinishPrimarySignInAsync(user);
     }
@@ -133,8 +141,8 @@ public partial class AuthController(
         var now = timeProvider.GetUtcNow();
 
         if (authenticationTime == null ||
-            authenticationTime > now.Add(MaximumClockSkew) ||
-            authenticationTime.Value.Add(MaximumUserSessionDuration) <= now)
+            authenticationTime > now.Add(_maximumClockSkew) ||
+            authenticationTime.Value.Add(_maximumUserSessionDuration) <= now)
         {
             return Unauthorized("User session cannot be renewed.");
         }
@@ -244,7 +252,7 @@ public partial class AuthController(
             return Unauthorized();
         }
         var now = timeProvider.GetUtcNow();
-        if (GetAuthenticationTime() is not { } signedIn || signedIn > now + MaximumClockSkew ||
+        if (GetAuthenticationTime() is not { } signedIn || signedIn > now + _maximumClockSkew ||
             now - signedIn > TimeSpan.FromMinutes(5))
         {
             return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Sign in again to download your data.");
@@ -271,8 +279,17 @@ public partial class AuthController(
             Presets = await db.ManualCheckPresets.Where(x => x.UserId == id)
                 .Select(x => new { x.Name, x.GameId, x.ListingLimit }).ToListAsync(cancellationToken),
             Checks = await db.ManualCheckRuns.Where(x => x.UserId == id)
-                .Select(x => new { x.Date, x.GameUrlId, x.PresetName, x.Status, x.CheckedProducts,
-                    x.SkippedProducts, x.FailedProducts, x.MatchedProducts }).ToListAsync(cancellationToken),
+                .Select(x => new
+                {
+                    x.Date,
+                    x.GameUrlId,
+                    x.PresetName,
+                    x.Status,
+                    x.CheckedProducts,
+                    x.SkippedProducts,
+                    x.FailedProducts,
+                    x.MatchedProducts
+                }).ToListAsync(cancellationToken),
             Usage = await db.AutomationUsageIntervals.Where(x => x.UserId == id)
                 .Select(x => new { x.StartedAtUtc, x.EndedAtUtc }).ToListAsync(cancellationToken),
             Queues = await db.AutomaticQueueDefinitions.Where(x => x.UserId == id)
@@ -352,32 +369,46 @@ public partial class AuthController(
         };
 
         if (mfaVerified)
+        {
             claims.Add(new Claim(UserSessionClaims.Mfa, "true"));
+        }
 
         if (!string.IsNullOrWhiteSpace(user.Email))
+        {
             claims.Add(new Claim(ClaimTypes.Email, user.Email));
+        }
 
         if (externalProvider != null)
+        {
             claims.Add(new Claim(ExternalProviderClaim, externalProvider));
+        }
 
         if (!string.IsNullOrWhiteSpace(user.UserName))
+        {
             claims.Add(new Claim("preferred_username", user.UserName));
+        }
 
         if (!string.IsNullOrWhiteSpace(user.FirstName))
+        {
             claims.Add(new Claim("given_name", user.FirstName));
+        }
 
         if (!string.IsNullOrWhiteSpace(user.LastName))
+        {
             claims.Add(new Claim("family_name", user.LastName));
+        }
 
         if (!string.IsNullOrWhiteSpace(user.PhoneNumber))
+        {
             claims.Add(new Claim("phone_number", user.PhoneNumber));
+        }
 
         var roles = await EnsureUserRolesAsync(user, sessionUsers ?? userManager);
         claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
 
         return CreateTokenResponse(
             claims,
-            authenticationTime.Add(MaximumUserSessionDuration));
+            authenticationTime.Add(_maximumUserSessionDuration));
     }
 
     private async Task<IReadOnlyCollection<string>> EnsureUserRolesAsync(

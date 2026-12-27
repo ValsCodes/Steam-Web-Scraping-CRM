@@ -5,9 +5,9 @@ namespace SteamApp.IntegrationTests.Support;
 
 public sealed class CapturingMessagePublisher : IMessagePublisher
 {
-    private readonly ConcurrentQueue<PublishedMessage> messages = new();
+    private readonly ConcurrentQueue<PublishedMessage> _messages = new();
 
-    public IReadOnlyCollection<PublishedMessage> Messages => messages.ToArray();
+    public IReadOnlyCollection<PublishedMessage> Messages => _messages.ToArray();
 
     public Task PublishAsync<TMessage>(
         string queueName,
@@ -16,13 +16,13 @@ public sealed class CapturingMessagePublisher : IMessagePublisher
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        messages.Enqueue(new PublishedMessage(queueName, message!));
+        _messages.Enqueue(new PublishedMessage(queueName, message!));
         return Task.CompletedTask;
     }
 
     public IReadOnlyCollection<TMessage> GetMessages<TMessage>(string? queueName = null)
     {
-        return messages
+        return _messages
             .Where(message =>
                 message.Message is TMessage &&
                 (queueName is null || message.QueueName == queueName))
@@ -32,7 +32,7 @@ public sealed class CapturingMessagePublisher : IMessagePublisher
 
     public void Clear()
     {
-        while (messages.TryDequeue(out _))
+        while (_messages.TryDequeue(out _))
         {
         }
     }

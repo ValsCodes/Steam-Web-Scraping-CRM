@@ -206,36 +206,6 @@ import {
 
     <p class="visually-hidden" aria-live="polite">{{ announcement }}</p>
   `,
-  styles: [`
-    .expression-editor { display: block; }
-    .expression-group { display: flex; flex-direction: column; gap: .6rem; border: 1px solid #bfdbfe; border-radius: .5rem; background: #eff6ff; padding: .65rem; }
-    .expression-group--root { border-color: #cbd5e1; background: #f8fafc; }
-    .expression-group__header { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-    .expression-group__header > span:not(.expression-group__spacer) { color: #64748b; font-size: .8rem; }
-    .expression-group__spacer { flex: 1; }
-    .expression-group__drop-list { display: flex; min-height: 3.5rem; flex-direction: column; gap: .5rem; }
-    .expression-group__empty { display: grid; min-height: 3.5rem; place-items: center; border: 2px dashed #93c5fd; border-radius: .375rem; color: #64748b; }
-    .expression-node { border: 1px solid #dbe3ee; border-radius: .375rem; background: #fff; padding: .5rem; }
-    .expression-node__row { display: grid; grid-template-columns: auto 8rem minmax(9rem, 1fr) minmax(9rem, 1fr) auto; align-items: center; gap: .45rem; }
-    .expression-node__row select, .expression-node__row input { min-width: 0; border: 1px solid #cbd5e1; border-radius: .25rem; padding: .5rem .6rem; }
-    .expression-node__drag-handle { border: 0; background: transparent; color: #64748b; cursor: grab; font-size: 1rem; }
-    .expression-node__group-label { color: #334155; font-weight: 600; }
-    .expression-node__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .25rem; }
-    .expression-node__actions button { border: 1px solid #cbd5e1; border-radius: .25rem; background: #fff; padding: .25rem .4rem; color: #334155; }
-    .expression-node__actions button:disabled { opacity: .45; }
-    .expression-node__actions .expression-node__remove { color: #b91c1c; }
-    .expression-node > .expression-group { margin: .6rem 0 0 1.5rem; }
-    .expression-node__placeholder { min-height: 3.5rem; border: 2px dashed #2563eb; border-radius: .375rem; background: #dbeafe; }
-    .cdk-drag-preview { box-sizing: border-box; border-radius: .375rem; background: #fff; box-shadow: 0 8px 24px rgb(15 23 42 / 20%); }
-    .cdk-drag-animating { transition: transform 180ms ease; }
-    .expression-group__drop-list.cdk-drop-list-dragging .expression-node:not(.cdk-drag-placeholder) { transition: transform 180ms ease; }
-    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-    @media (max-width: 800px) {
-      .expression-node__row { grid-template-columns: auto 7rem 1fr; }
-      .expression-node__actions { grid-column: 2 / -1; justify-content: flex-start; }
-      .expression-node > .expression-group { margin-left: .5rem; }
-    }
-  `],
 })
 export class ManualCheckExpressionEditorComponent {
   @Input({ required: true }) root!: ManualCheckGroupNode;

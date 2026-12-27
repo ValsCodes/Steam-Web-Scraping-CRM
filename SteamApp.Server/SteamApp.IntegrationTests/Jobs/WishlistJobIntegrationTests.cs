@@ -1,29 +1,27 @@
-using SteamApp.Application.Features.Wishlist;
-using SteamApp.Application.Abstractions.Persistence;
-using SteamApp.Infrastructure.Persistence.Repositories;
 using System.Text.Json;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
+using SteamApp.Application.Abstractions.Persistence;
 using SteamApp.Application.Caching;
-using SteamApp.Contracts.WishListItem;
-using SteamApp.Application.DTOs.WishListItem;
 using SteamApp.Application.Common.Results;
-using SteamApp.IntegrationTests.Support;
-using SteamApp.Application.Abstractions.Services;
-using SteamApp.WebAPI.Workers;
-using SteamApp.Infrastructure.Messaging.Handlers.Wishlist;
+using SteamApp.Application.DTOs.WishListItem;
+using SteamApp.Application.Features.Wishlist;
 using SteamApp.Contracts.Events.Wishlist;
+using SteamApp.Contracts.WishListItem;
+using SteamApp.Infrastructure.Messaging.Handlers.Wishlist;
 using SteamApp.Infrastructure.Messaging.RabbitMq.Options;
+using SteamApp.IntegrationTests.Support;
+using SteamApp.WebAPI.Workers;
 
 namespace SteamApp.IntegrationTests.Jobs;
 
 [TestFixture]
 public sealed class WishlistJobIntegrationTests
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web);
     private const string WishlistCheckQueue = "test.wishlist.check";
     private const string WishlistNotificationQueue = "test.wishlist.notification";
 
@@ -79,7 +77,7 @@ public sealed class WishlistJobIntegrationTests
                 CurrentPrice = 1,
                 IsPriceReached = true
             },
-            JsonOptions));
+            _jsonOptions));
         var publisher = new CapturingMessagePublisher();
         var job = CreateJob(
             cache,
@@ -216,7 +214,7 @@ public sealed class WishlistJobIntegrationTests
 
         var cachedJson = await cache.GetStringAsync(
             string.Format(CacheKeys.WishListBackgroundJob, 1));
-        var cached = JsonSerializer.Deserialize<WhishListResponse>(cachedJson!, JsonOptions);
+        var cached = JsonSerializer.Deserialize<WhishListResponse>(cachedJson!, _jsonOptions);
 
         Assert.Multiple(() =>
         {
@@ -241,7 +239,7 @@ public sealed class WishlistJobIntegrationTests
                 CurrentPrice = 1,
                 IsPriceReached = true
             },
-            JsonOptions));
+            _jsonOptions));
         var email = new CapturingEmailService();
         var handler = CreateNotificationHandler(cache, email);
 

@@ -1,4 +1,3 @@
-using SteamApp.Contracts.Pagination;
 namespace SteamApp.Application.Common.Pagination;
 
 public readonly record struct PageWindow(

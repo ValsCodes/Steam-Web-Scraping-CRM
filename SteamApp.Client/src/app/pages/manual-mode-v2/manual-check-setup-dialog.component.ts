@@ -378,20 +378,7 @@ interface ManualCheckPresetCombinationRow {
         @if (!data.queueBuilder && data.runSelection !== undefined) {
           <fieldset class="manual-check-dialog__products">
             <legend>Products for this Product List</legend>
-            <label class="manual-check-dialog__radio">
-              <input type="radio" name="runProducts" value="all" [(ngModel)]="productSelectionMode" />
-              All active ({{ products.length }})
-            </label>
-            <label class="manual-check-dialog__radio">
-              <input type="radio" name="runProducts" value="favorites" [(ngModel)]="productSelectionMode" />
-              My favorites ({{ favoriteCount }})
-            </label>
-            @if (data.runSelection !== null) {
-              <label class="manual-check-dialog__radio">
-                <input type="radio" name="runProducts" value="selected" [(ngModel)]="productSelectionMode" />
-                Current selection ({{ selectedProductIds.size }})
-              </label>
-            }
+            <strong>{{ selectedProductIds.size }} products from the grid</strong>
             @if (productsLoading) {
               <small>Loading active products…</small>
             } @else if (productLoadFailed) {
@@ -692,91 +679,6 @@ interface ManualCheckPresetCombinationRow {
       }
     </mat-dialog-actions>
   `,
-  styles: [`
-    .manual-check-dialog fieldset, .manual-check-dialog section, .manual-check-dialog details {
-      min-inline-size: 0;
-      max-width: 100%;
-      box-sizing: border-box;
-      margin: 0;
-      overflow-wrap: anywhere;
-    }
-    .manual-check-dialog fieldset { flex-wrap: wrap; align-items: flex-start; }
-    .manual-check-dialog legend { padding-inline: .35rem; font-weight: 600; }
-    .manual-check-dialog :is(input, select, button, label) { min-width: 0; max-width: 100%; }
-    .manual-check-dialog button { white-space: normal; height: auto; min-height: 2.4rem; }
-    .manual-check-dialog :is(h3, h4, p) { margin-block: 0; }
-    .manual-check-dialog__summary { gap: .75rem; }
-    @media (max-width: 640px) {
-      .manual-check-dialog.mat-mdc-dialog-content { padding-inline: 1rem; }
-      .manual-check-dialog fieldset { gap: .75rem; }
-    }
-    .manual-check-dialog { display: flex; min-width: 0; flex-direction: column; gap: 1rem; }
-    .manual-check-dialog.mat-mdc-dialog-content { min-height: 0; max-height: none; overflow-x: hidden; overflow-y: auto; }
-    .manual-check-dialog__summary, .manual-check-dialog__detail-fields { display: flex; flex-direction: column; gap: 1rem; }
-    .manual-check-dialog__summary { padding: .8rem; background: #f1f5f9; border-radius: .4rem; }
-    .manual-check-dialog__summary strong { font-weight: 500; }
-    .manual-check-dialog__summary small, .manual-check-dialog__one-off { color: #475569; }
-    .manual-check-dialog__details { border: 1px solid #cbd5e1; border-radius: .4rem; padding: .8rem; }
-    .manual-check-dialog__details > summary { cursor: pointer; font-weight: 600; }
-    .manual-check-dialog__detail-fields { padding-top: 1rem; }
-    .manual-check-dialog__browse-actions, .manual-check-dialog__manage-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
-    .manual-check-dialog steam-manual-check-expression-editor { display: block; min-width: 0; }
-    .manual-check-dialog__source { margin: 0; color: #475569; font-weight: 600; }
-    .manual-check-dialog__intro { margin: 0; color: #64748b; }
-    .manual-check-dialog__loading { display: flex; min-height: 10rem; align-items: center; justify-content: center; gap: .75rem; color: #475569; }
-    .manual-check-dialog__spinner { width: 1.25rem; height: 1.25rem; border: 2px solid #cbd5e1; border-top-color: #2563eb; border-radius: 999px; animation: manual-check-spin .8s linear infinite; }
-    .manual-check-dialog__callout { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; border: 1px solid #cbd5e1; border-radius: .375rem; background: #f8fafc; padding: .75rem; color: #334155; }
-    .manual-check-dialog__callout--error { border-color: #fecaca; background: #fef2f2; color: #991b1b; }
-    .manual-check-dialog__callout--success { border-color: #bbf7d0; background: #f0fdf4; color: #166534; }
-    .manual-check-dialog label:not(.manual-check-dialog__radio) { display: flex; flex-direction: column; gap: .35rem; }
-    .manual-check-dialog select, .manual-check-dialog input { border: 1px solid #cbd5e1; border-radius: .25rem; padding: .55rem .7rem; }
-    .manual-check-dialog fieldset { display: flex; gap: 1.25rem; border: 1px solid #e2e8f0; border-radius: .375rem; padding: .75rem; }
-    .manual-check-dialog__radio { display: inline-flex; align-items: center; gap: .4rem; }
-    .manual-check-dialog__mode { flex-wrap: wrap; }
-    .manual-check-dialog__user-presets { display: grid; min-width: 0; gap: .85rem; border: 0; margin: 0; padding: 0; }
-    .manual-check-dialog__user-presets summary { cursor: pointer; font-weight: 600; }
-    .manual-check-dialog__user-presets select, .manual-check-dialog__user-presets input:not([type=radio]) {
-      max-width: 100%; padding: .5rem; border: 1px solid #94a3b8; border-radius: .375rem;
-    }
-    .manual-check-dialog__user-presets .manual-check-dialog__combination-row select:last-of-type { flex: 1; min-width: 10rem; }
-    .manual-check-dialog__user-presets > button { justify-self: start; }
-    .manual-check-dialog__combination { display: flex; flex-direction: column; gap: .65rem; border: 1px solid #e2e8f0; border-radius: .375rem; padding: .75rem; }
-    .manual-check-dialog__combination p { margin: .2rem 0 0; color: #64748b; }
-    .manual-check-dialog__combination-row { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
-    .manual-check-dialog__combination-row select[aria-label="Combined preset"] { flex: 1; min-width: 12rem; }
-    .manual-check-dialog__item-group-create { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; }
-    .manual-check-dialog__item-group-create label { flex: 1; min-width: 12rem; }
-    .manual-check-dialog__listing-limit { display: flex; flex-direction: column; gap: .65rem; border: 1px solid #e2e8f0; border-radius: .375rem; padding: .75rem; }
-    .manual-check-dialog__listing-limit p { margin: .2rem 0 0; color: #64748b; }
-    .manual-check-dialog__listing-limit-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; }
-    .manual-check-dialog__listing-limit-controls label { min-width: 9rem; }
-    .manual-check-dialog__price-check { display: flex; flex-direction: column; gap: .65rem; border: 1px solid #e2e8f0; border-radius: .375rem; padding: .75rem; }
-    .manual-check-dialog__price-check p { margin: .2rem 0 0; color: #64748b; }
-    .manual-check-dialog__price-check-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; }
-    .manual-check-dialog__price-check-controls label { min-width: 9rem; }
-    .manual-check-dialog__cooldown { display: flex; flex-direction: column; gap: .65rem; border: 1px solid #e2e8f0; border-radius: .375rem; padding: .75rem; }
-    .manual-check-dialog__cooldown-controls { display: flex; flex-wrap: wrap; gap: .6rem; }
-    .manual-check-dialog__cooldown-controls label { width: 8rem; }
-    .manual-check-dialog__quick-option--active { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; }
-    .manual-check-dialog__validation { color: #b91c1c !important; }
-    .manual-check-dialog__expression-preview { display: flex; flex-direction: column; gap: .35rem; border-left: 4px solid #60a5fa; border-radius: .25rem; background: #eff6ff; padding: .75rem; }
-    .manual-check-dialog__expression-preview code { overflow-wrap: anywhere; color: #1e3a8a; white-space: normal; }
-    .manual-check-dialog__expression-preview small { color: #475569; }
-    .manual-check-dialog__hint { color: #92400e; margin: 0; }
-    .manual-check-dialog__spacer { flex: 1; }
-    .manual-check-dialog__queue-source { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
-    .manual-check-dialog__products { flex-direction: column !important; }
-    .manual-check-dialog__assignments { border: 1px solid #e2e8f0; border-radius: .375rem; padding: .75rem; }
-    .manual-check-dialog__assignments summary { cursor: pointer; }
-    .manual-check-dialog__assignments summary strong { margin-right: .5rem; }
-    .manual-check-dialog__assignment-summary { display: inline-flex; flex-wrap: wrap; gap: .35rem; vertical-align: middle; }
-    .manual-check-dialog__assignment-chip { border-radius: 999px; background: #e2e8f0; padding: .2rem .55rem; color: #334155; font-size: .8rem; }
-    .manual-check-dialog__assignment-empty { color: #64748b; font-size: .85rem; }
-    .manual-check-dialog__assignment-options { flex-direction: column !important; margin-top: .75rem; }
-    .manual-check-dialog__product-list { display: grid; max-height: 14rem; overflow: auto; gap: .35rem; border: 1px solid #e2e8f0; border-radius: .375rem; padding: .6rem; }
-    @media (max-width: 700px) { .manual-check-dialog__queue-source { grid-template-columns: 1fr; } }
-    @keyframes manual-check-spin { to { transform: rotate(360deg); } }
-  `],
 })
 export class ManualCheckSetupDialogComponent implements OnInit {
   readonly data = inject<ManualCheckSetupDialogData>(MAT_DIALOG_DATA);
@@ -962,7 +864,13 @@ export class ManualCheckSetupDialogComponent implements OnInit {
       this.gameUrls = this.data.gameUrls ?? [];
       this.loadPresets();
       if (this.data.runSelection !== undefined && this.selectedGameUrlId !== null) {
-        this.loadRunProducts(this.selectedGameUrlId, this.data.runSelection);
+        if (this.data.runSelection === null) {
+          this.loadRunProducts(this.selectedGameUrlId, null);
+        } else {
+          this.productSelectionMode = 'selected';
+          this.selectedProductIds = new Set(this.data.runSelection);
+          this.productsLoading = false;
+        }
       }
     }
   }
@@ -1189,6 +1097,10 @@ export class ManualCheckSetupDialogComponent implements OnInit {
   get isQueueSelectionValid(): boolean {
     if (!this.data.queueBuilder) {
       if (this.data.runSelection !== undefined) {
+        if (this.data.runSelection !== null) {
+          return this.selectedGameUrlId === this.data.gameUrlId &&
+            this.data.runSelection.length > 0 && this.data.runSelection.length <= 10000;
+        }
         return this.selectedGameUrlId !== null && this.products.length > 0 &&
           (this.productSelectionMode === 'all' ||
             (this.productSelectionMode === 'favorites' && this.favoriteCount > 0) ||
@@ -1693,9 +1605,9 @@ export class ManualCheckSetupDialogComponent implements OnInit {
     privateTemplate: AutomaticQueuePrivateTemplate | null,
   ): void {
     this.dialogRef.close({ mode: 'run', presetId, presetCombination, privateTemplate,
-      ...(this.productSelectionMode === 'favorites' ? { favoritesOnly: true } : {}),
+      ...(this.data.runSelection === null && this.productSelectionMode === 'favorites' ? { favoritesOnly: true } : {}),
       ...(this.data.runSelection !== undefined
-        ? { productIds: this.productSelectionMode === 'selected' ? [...this.selectedProductIds] : null }
+        ? { productIds: this.data.runSelection ?? (this.productSelectionMode === 'selected' ? [...this.selectedProductIds] : null) }
         : {}),
       sourcePresetId: this.selectedPresetId, bypassCache: this.bypassCache });
   }

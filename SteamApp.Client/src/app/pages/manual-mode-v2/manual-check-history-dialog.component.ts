@@ -187,49 +187,6 @@ export interface ManualCheckHistoryDialogData {
       <button mat-flat-button type="button" (click)="dialogRef.close()">Close</button>
     </mat-dialog-actions>
   `,
-  styles: [`
-    .manual-check-history.mat-mdc-dialog-content {
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-      min-height: 0;
-      max-height: none;
-      overflow: hidden;
-    }
-    .manual-check-history__intro, .manual-check-history__filters, mat-paginator { flex: 0 0 auto; }
-    .manual-check-history__intro { margin: 0 0 1rem; color: #64748b; }
-    .manual-check-history__filters { display: flex; flex-wrap: wrap; align-items: baseline; gap: .75rem; }
-    .manual-check-history__filters span { color: #991b1b; }
-    .manual-check-history__loading, .manual-check-history__empty { display: flex; min-height: 12rem; flex-direction: column; align-items: center; justify-content: center; gap: .4rem; color: #64748b; text-align: center; }
-    .manual-check-history__table-wrap { flex: 1 1 auto; min-height: 0; min-width: 0; overflow: auto; border: 1px solid #e2e8f0; border-radius: .5rem; }
-    table { width: 100%; border-collapse: collapse; font-size: .875rem; }
-    th, td { border-bottom: 1px solid #e2e8f0; padding: .7rem; text-align: left; vertical-align: top; }
-    th { color: #475569; position: sticky; top: 0; z-index: 2; background: #f8fafc; }
-    tbody { isolation: isolate; }
-    tbody tr:last-child td { border-bottom: 0; }
-    small, .manual-check-history__muted { color: #64748b; }
-    .manual-check-history__row--failed { background: #fffafa; }
-    .manual-check-history__row--canceled { background: #fffbeb; }
-    .manual-check-history__actions { display: flex; flex-direction: column; align-items: stretch; gap: .25rem; white-space: nowrap; }
-    .manual-check-history__status { display: inline-block; border-radius: 999px; padding: .2rem .5rem; background: #e2e8f0; }
-    .manual-check-history__status--succeeded { background: #dcfce7; color: #166534; }
-    .manual-check-history__status--completedwitherrors { background: #fef3c7; color: #92400e; }
-    .manual-check-history__status--failed { background: #fee2e2; color: #991b1b; }
-    .manual-check-history__status--running { background: #dbeafe; color: #1e40af; }
-    .manual-check-history__status--pauserequested { background: #e0e7ff; color: #3730a3; }
-    .manual-check-history__status--paused { background: #f1f5f9; color: #334155; }
-    .manual-check-history__status--canceled { background: #fef3c7; color: #92400e; }
-    .manual-check-history__outcome--match { color: #166534; }
-    .manual-check-history__outcome--failed { color: #b91c1c; font-weight: 600; }
-    .manual-check-history__trace-summary { min-width: 15rem; max-width: 24rem; }
-    .manual-check-history__trace-summary small { display: block; margin-top: .35rem; overflow-wrap: anywhere; }
-    .manual-check-history__callout { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; border: 1px solid #cbd5e1; border-radius: .375rem; background: #f8fafc; padding: .75rem; color: #334155; }
-    .manual-check-history__callout--error { border-color: #fecaca; background: #fef2f2; color: #991b1b; }
-    @media (max-height: 500px), (max-width: 480px) and (max-height: 700px) {
-      .manual-check-history.mat-mdc-dialog-content { display: block; overflow: auto; }
-      .manual-check-history__table-wrap { overflow: visible; }
-    }
-  `],
 })
 export class ManualCheckHistoryDialogComponent implements OnInit {
   readonly formatDuration = formatDuration;

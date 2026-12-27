@@ -1,21 +1,20 @@
-﻿using AutoMapper;
+using AutoMapper;
 using SteamApp.Contracts.WatchListItem;
 using SteamApp.Domain.Entities;
 
-namespace SteamApp.Application.Mappings
+namespace SteamApp.Application.Mappings;
+
+public sealed class WatchListMappingProfile : Profile
 {
-    public sealed class WatchListMappingProfile : Profile
+    public WatchListMappingProfile()
     {
-        public WatchListMappingProfile()
-        {
-            CreateMap<WatchList, WatchListDto>();
+        CreateMap<WatchList, WatchListDto>();
 
-            CreateMap<WatchListCreateDto, WatchList>()
-                .ForMember(d => d.Id, o => o.Ignore());
+        CreateMap<WatchListCreateDto, WatchList>()
+            .ForMember(d => d.Id, o => o.Ignore());
 
-            CreateMap<WatchListUpdateDto, WatchList>()
-                .ForMember(d => d.Id, o => o.Ignore());
-        }
+        CreateMap<WatchListUpdateDto, WatchList>()
+            .ForMember(d => d.Id, o => o.Ignore());
     }
 }
 

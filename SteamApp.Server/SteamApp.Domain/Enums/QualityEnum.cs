@@ -1,13 +1,12 @@
-﻿namespace SteamApp.Domain.Enums
+namespace SteamApp.Domain.Enums;
+
+public enum QualityEnum
 {
-    public enum QualityEnum
-    {
-        Unique = 1,
-        Mercenary = 2,
-        Commando = 3,
-        Assassin = 4,
-        Elite = 5,
-        Genuine = 6,
-        Vintage = 7,
-    }
+    Unique = 1,
+    Mercenary = 2,
+    Commando = 3,
+    Assassin = 4,
+    Elite = 5,
+    Genuine = 6,
+    Vintage = 7,
 }

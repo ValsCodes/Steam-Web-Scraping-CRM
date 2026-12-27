@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.RateLimiting;
 using SteamApp.Contracts.Automation;
 using SteamApp.Contracts.AutomaticQueue;
 using SteamApp.Contracts.ManualCheck;
-using SteamApp.Application.Abstractions.Services;
 using SteamApp.Application.Common.Exceptions;
 using SteamApp.WebAPI.Security;
 

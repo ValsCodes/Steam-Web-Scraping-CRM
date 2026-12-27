@@ -1,22 +1,20 @@
-using SteamApp.Application.Abstractions.Persistence;
-using Wire = SteamApp.Contracts.Enums;
-using SteamApp.Infrastructure.Messaging.Handlers.Scraping;
-using SteamApp.Application.Features.Scraping;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
-using SteamApp.Application.Caching;
-using SteamApp.Contracts.ScrapeHistory;
-using SteamApp.Application.DTOs.ScrapeHistory;
-using SteamApp.Domain.Entities;
-using SteamApp.Application.Abstractions.Services;
 using SteamApp.Application.Abstractions.Messaging;
+using SteamApp.Application.Abstractions.Persistence;
+using SteamApp.Application.Abstractions.Services;
+using SteamApp.Application.DTOs.ScrapeHistory;
+using SteamApp.Application.Features.Scraping;
 using SteamApp.Contracts.Events.Scraping;
+using SteamApp.Contracts.ScrapeHistory;
+using SteamApp.Domain.Entities;
+using SteamApp.Infrastructure.Messaging.Handlers.Scraping;
 using SteamApp.Infrastructure.Messaging.RabbitMq.Options;
-using SteamApp.WebAPI.Scraping;
 using SteamApp.WebAPI.Security;
+using Wire = SteamApp.Contracts.Enums;
 
 namespace SteamApp.WebAPI.Endpoints.Controllers;
 
@@ -32,7 +30,7 @@ public class SteamController(
     IOptions<RabbitMqOptions> rabbitMqOptions,
     IMemoryCache cache) : ControllerBase
 {
-    private readonly RabbitMqOptions rabbitMq = rabbitMqOptions.Value;
+    private readonly RabbitMqOptions _rabbitMq = rabbitMqOptions.Value;
 
     [HttpGet("scrape-page/gameUrl/{gamerUrlId}/page/{page}")]
     public async Task<IActionResult> ScrapePageAsync(long gamerUrlId, short page)
@@ -59,7 +57,7 @@ public class SteamController(
     [HttpGet("scrape-pixels/gameUrl/{gameUrlId}/page/{page}")]
     public async Task<IActionResult> ScrapeForPixelsAsync(long gameUrlId, short page)
     {
-        return await  RunScrapeEndpointAsync(
+        return await RunScrapeEndpointAsync(
             gameUrlId,
             page,
             ScrapeOperation.ScrapePixelsEndpoint,
@@ -232,7 +230,7 @@ public class SteamController(
         long id,
         CancellationToken cancellationToken = default)
     {
-        if (!rabbitMq.Enabled)
+        if (!_rabbitMq.Enabled)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable, "RabbitMQ is not enabled.");
         }
@@ -406,7 +404,7 @@ public class SteamController(
         bool validatePage,
         CancellationToken cancellationToken)
     {
-        if (!rabbitMq.Enabled)
+        if (!_rabbitMq.Enabled)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable, "RabbitMQ is not enabled.");
         }
@@ -463,7 +461,7 @@ public class SteamController(
             using var publishTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             publishTimeout.CancelAfter(TimeSpan.FromSeconds(3));
             await messagePublisher.PublishAsync(
-                rabbitMq.ScrapeRequestQueueName,
+                _rabbitMq.ScrapeRequestQueueName,
                 new ScrapeRequested(
                     history.Id,
                     userId,

@@ -28,9 +28,9 @@ interface PasswordRequirement {
   imports: [CommonModule, ReactiveFormsModule, ProfileMfaComponent],
   host: { class: 'profile-page-shell' },
   templateUrl: './profile-page.html',
-  styleUrl: './profile-page.scss',
 })
 export class ProfilePage implements OnInit {
+  readonly activeSection = signal('Details');
   private readonly destroyRef = inject(DestroyRef);
 
   isLoading = false;

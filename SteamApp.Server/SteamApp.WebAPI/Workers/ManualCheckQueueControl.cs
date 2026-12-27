@@ -4,11 +4,11 @@ namespace SteamApp.WebAPI.Workers;
 
 internal sealed class ManualCheckQueueControl(long runId) : IDisposable
 {
-    private readonly CancellationTokenSource cancellation = new();
-    private readonly CancellationTokenSource pause = new();
-    private readonly object gate = new();
-    private int activeSignals;
-    private bool disposalRequested;
+    private readonly CancellationTokenSource _cancellation = new();
+    private readonly CancellationTokenSource _pause = new();
+    private readonly object _gate = new();
+    private int _activeSignals;
+    private bool _disposalRequested;
 
     public long RunId { get; } = runId;
     public Guid WorkItemId { get; } = Guid.NewGuid();
@@ -16,31 +16,31 @@ internal sealed class ManualCheckQueueControl(long runId) : IDisposable
     {
         get
         {
-            lock (gate)
+            lock (_gate)
             {
-                return !disposalRequested && pause.IsCancellationRequested;
+                return !_disposalRequested && _pause.IsCancellationRequested;
             }
         }
     }
 
     public ManualCheckQueueItem CreateWorkItem() =>
-        new(RunId, WorkItemId, cancellation.Token, pause.Token);
+        new(RunId, WorkItemId, _cancellation.Token, _pause.Token);
 
-    public bool TryPause() => TryCancelSource(pause);
+    public bool TryPause() => TryCancelSource(_pause);
 
-    public bool TryCancel() => TryCancelSource(cancellation);
+    public bool TryCancel() => TryCancelSource(_cancellation);
 
     public void Dispose()
     {
-        lock (gate)
+        lock (_gate)
         {
-            if (disposalRequested)
+            if (_disposalRequested)
             {
                 return;
             }
 
-            disposalRequested = true;
-            if (activeSignals == 0)
+            _disposalRequested = true;
+            if (_activeSignals == 0)
             {
                 DisposeSources();
             }
@@ -49,14 +49,14 @@ internal sealed class ManualCheckQueueControl(long runId) : IDisposable
 
     private bool TryCancelSource(CancellationTokenSource source)
     {
-        lock (gate)
+        lock (_gate)
         {
-            if (disposalRequested)
+            if (_disposalRequested)
             {
                 return false;
             }
 
-            activeSignals++;
+            _activeSignals++;
         }
 
         try
@@ -66,10 +66,10 @@ internal sealed class ManualCheckQueueControl(long runId) : IDisposable
         }
         finally
         {
-            lock (gate)
+            lock (_gate)
             {
-                activeSignals--;
-                if (disposalRequested && activeSignals == 0)
+                _activeSignals--;
+                if (_disposalRequested && _activeSignals == 0)
                 {
                     DisposeSources();
                 }
@@ -79,7 +79,7 @@ internal sealed class ManualCheckQueueControl(long runId) : IDisposable
 
     private void DisposeSources()
     {
-        cancellation.Dispose();
-        pause.Dispose();
+        _cancellation.Dispose();
+        _pause.Dispose();
     }
 }

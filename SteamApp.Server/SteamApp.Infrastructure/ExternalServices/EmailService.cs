@@ -9,10 +9,10 @@ namespace SteamApp.Infrastructure.ExternalServices;
 
 public class EmailService : IEmailService
 {
-    private readonly IOptions<EmailOptions> options;
-    private readonly IEmailSmtpClientFactory smtpClientFactory;
-    private readonly ITransientRetryPolicyService retryPolicy;
-    private readonly ILogger<EmailService> logger;
+    private readonly IOptions<EmailOptions> _options;
+    private readonly IEmailSmtpClientFactory _smtpClientFactory;
+    private readonly ITransientRetryPolicyService _retryPolicy;
+    private readonly ILogger<EmailService> _logger;
 
     public EmailService(IOptions<EmailOptions> options)
         : this(
@@ -52,10 +52,10 @@ public class EmailService : IEmailService
         ITransientRetryPolicyService retryPolicy,
         ILogger<EmailService> logger)
     {
-        this.options = options;
-        this.smtpClientFactory = smtpClientFactory;
-        this.retryPolicy = retryPolicy;
-        this.logger = logger;
+        _options = options;
+        _smtpClientFactory = smtpClientFactory;
+        _retryPolicy = retryPolicy;
+        _logger = logger;
     }
 
     public async Task SendAsync(
@@ -71,13 +71,13 @@ public class EmailService : IEmailService
     {
         try
         {
-            await retryPolicy.ExecuteAsync(
+            await _retryPolicy.ExecuteAsync(
                 "Send email",
                 async ct =>
                 {
-                    var emailOptions = options.Value;
+                    var emailOptions = _options.Value;
                     var mimeMessage = CreateMessage(emailOptions, message);
-                    await using var smtpClient = smtpClientFactory.Create();
+                    await using var smtpClient = _smtpClientFactory.Create();
 
                     if (emailOptions.AllowInvalidCertificate)
                     {
@@ -109,11 +109,11 @@ public class EmailService : IEmailService
         {
             if (isVerification)
             {
-                logger.LogWarning("Verification email delivery failed.");
+                _logger.LogWarning("Verification email delivery failed.");
             }
             else
             {
-                logger.LogError(ex, "An error occurred while sending email.");
+                _logger.LogError(ex, "An error occurred while sending email.");
             }
             return false;
         }

@@ -5,7 +5,7 @@ namespace SteamApp.Infrastructure.Caching;
 
 public static class DistributedCacheExtensions
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web);
 
     public static async Task<bool> ExistsAsync(
         this IDistributedCache cache,
@@ -49,7 +49,7 @@ public static class DistributedCacheExtensions
             return default;
         }
 
-        return JsonSerializer.Deserialize<T>(json, JsonOptions);
+        return JsonSerializer.Deserialize<T>(json, _jsonOptions);
     }
 
     public static Task SetJsonAsync<T>(
@@ -63,7 +63,7 @@ public static class DistributedCacheExtensions
 
         return cache.SetStringAsync(
             key,
-            JsonSerializer.Serialize(value, JsonOptions),
+            JsonSerializer.Serialize(value, _jsonOptions),
             new DistributedCacheEntryOptions
             {
                 AbsoluteExpirationRelativeToNow = ttl

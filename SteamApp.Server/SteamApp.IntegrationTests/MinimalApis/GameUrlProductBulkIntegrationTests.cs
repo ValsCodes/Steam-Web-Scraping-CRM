@@ -1,12 +1,11 @@
 using System.Net;
-using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using SteamApp.Contracts.GameUrlProduct;
 using SteamApp.Domain.Entities;
-using SteamApp.Infrastructure.Persistence;
 using SteamApp.Infrastructure.Identity;
+using SteamApp.Infrastructure.Persistence;
 using SteamApp.IntegrationTests.Support;
 
 namespace SteamApp.IntegrationTests.MinimalApis;
@@ -117,7 +116,11 @@ public sealed class GameUrlProductBulkIntegrationTests
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             db.Products.AddRange(productIds.Skip(1).Select(id => new Product
             {
-                Id = id, GameId = 1, Name = $"Product {id}", IsActive = true, UserId = null,
+                Id = id,
+                GameId = 1,
+                Name = $"Product {id}",
+                IsActive = true,
+                UserId = null,
             }));
             (await db.GameUrlsProducts.FindAsync(1L, 1L))!.CurrentStock = 42;
             await db.SaveChangesAsync();
@@ -321,7 +324,11 @@ public sealed class GameUrlProductBulkIntegrationTests
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             db.Products.Add(new Product
             {
-                Id = 10, GameId = 1, Name = "Ten", IsActive = true, UserId = null,
+                Id = 10,
+                GameId = 1,
+                Name = "Ten",
+                IsActive = true,
+                UserId = null,
             });
             await db.SaveChangesAsync();
         }
@@ -355,7 +362,11 @@ public sealed class GameUrlProductBulkIntegrationTests
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             db.Products.Add(new Product
             {
-                Id = 11, GameId = 1, Name = "Eleven", IsActive = true, UserId = null,
+                Id = 11,
+                GameId = 1,
+                Name = "Eleven",
+                IsActive = true,
+                UserId = null,
             });
             (await db.GameUrlsProducts.FindAsync(1L, 1L))!.CurrentStock = 42;
             await db.SaveChangesAsync();

@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,7 +9,6 @@ using SteamApp.Contracts.Pixel;
 using SteamApp.Contracts.Product;
 using SteamApp.Contracts.WishListItem;
 using SteamApp.Domain.Entities;
-using SteamApp.Domain.Enums;
 using SteamApp.Infrastructure.Persistence;
 using SteamApp.IntegrationTests.Support;
 

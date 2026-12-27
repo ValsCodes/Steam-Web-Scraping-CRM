@@ -12,18 +12,18 @@ public static class SteamAppTelemetry
     public const string CancelledOutcome = "cancelled";
     public const string ErrorOutcome = "error";
 
-    private static readonly ActivitySource ActivitySource = new(ActivitySourceName);
-    private static readonly Meter Meter = new(MeterName);
-    private static readonly Counter<long> BackgroundOperationCount =
-        Meter.CreateCounter<long>("steamapp.background.operation.count", "{operation}");
-    private static readonly Histogram<double> BackgroundOperationDuration =
-        Meter.CreateHistogram<double>("steamapp.background.operation.duration", "s");
-    private static readonly Histogram<double> MessagingQueueDelay =
-        Meter.CreateHistogram<double>("steamapp.messaging.queue.delay", "s");
+    private static readonly ActivitySource _activitySource = new(ActivitySourceName);
+    private static readonly Meter _meter = new(MeterName);
+    private static readonly Counter<long> _backgroundOperationCount =
+        _meter.CreateCounter<long>("steamapp.background.operation.count", "{operation}");
+    private static readonly Histogram<double> _backgroundOperationDuration =
+        _meter.CreateHistogram<double>("steamapp.background.operation.duration", "s");
+    private static readonly Histogram<double> _messagingQueueDelay =
+        _meter.CreateHistogram<double>("steamapp.messaging.queue.delay", "s");
 
     public static Activity? StartOperation(string operation)
     {
-        var activity = ActivitySource.StartActivity(operation, ActivityKind.Internal);
+        var activity = _activitySource.StartActivity(operation, ActivityKind.Internal);
         activity?.SetTag("steamapp.operation", operation);
         return activity;
     }
@@ -51,8 +51,8 @@ public static class SteamAppTelemetry
         TagList tags = default;
         tags.Add("steamapp.operation", operation);
         tags.Add("steamapp.outcome", effectiveOutcome);
-        BackgroundOperationCount.Add(1, tags);
-        BackgroundOperationDuration.Record(
+        _backgroundOperationCount.Add(1, tags);
+        _backgroundOperationDuration.Record(
             Math.Max(0, duration.TotalSeconds),
             tags);
     }
@@ -64,7 +64,7 @@ public static class SteamAppTelemetry
     {
         TagList tags = default;
         tags.Add("messaging.destination.name", queue);
-        MessagingQueueDelay.Record(
+        _messagingQueueDelay.Record(
             Math.Max(0, (observedAtUtc - requestedAtUtc).TotalSeconds),
             tags);
     }

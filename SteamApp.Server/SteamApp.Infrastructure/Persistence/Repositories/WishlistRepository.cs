@@ -1,8 +1,7 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using SteamApp.Application.Caching;
 using SteamApp.Domain.Entities;
-using SteamApp.Infrastructure.Persistence;
 using SteamApp.Application.Abstractions.Persistence;
 
 namespace SteamApp.Infrastructure.Persistence.Repositories;

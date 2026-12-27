@@ -1,9 +1,8 @@
-using Wire = SteamApp.Contracts.Enums;
 using SteamApp.Application.Features.ManualChecks;
-using SteamApp.Contracts.ManualCheck;
 using SteamApp.Application.JsonObjects;
+using SteamApp.Contracts.ManualCheck;
 using SteamApp.Domain.Enums;
-using SteamApp.Infrastructure.ExternalServices.ManualChecks;
+using Wire = SteamApp.Contracts.Enums;
 
 namespace SteamApp.Tests.Services;
 

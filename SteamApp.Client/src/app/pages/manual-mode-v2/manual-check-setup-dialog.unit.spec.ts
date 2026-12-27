@@ -210,8 +210,18 @@ describe('ManualCheckSetupDialogComponent', () => {
     expect(fixture.nativeElement.querySelector('input[name="manualCheckNewItemGroupName"]')).toBeNull();
   });
 
+  it('submits the grid snapshot even when no product catalog was loaded in setup', () => {
+    component.data.runSelection = [5, 2];
+    openAsUser();
+    expect(component.isQueueSelectionValid).toBeTrue();
+    component.startOrSave();
+    expect(dialogRef.close).toHaveBeenCalledWith(jasmine.objectContaining({
+      mode: 'run', productIds: [5, 2],
+    }));
+  });
+
   it('blocks empty favorite checks and submits the mode independently of temporary selection', () => {
-    component.data.runSelection = [1];
+    component.data.runSelection = null;
     component.products = [
       { productId: 1, isActive: true, isFavorite: false },
       { productId: 2, isActive: true, isFavorite: true },

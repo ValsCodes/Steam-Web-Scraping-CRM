@@ -40,17 +40,31 @@ public sealed class ManualCheckExecutionService(
 
         try
         {
-            for (var index = startIndex; index < setup.Products.Count; index++)
+            for (var index = startIndex; ; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+
+                // The final claim can overlap a requeue. Once progress is committed,
+                // the worker can safely read the tail before completing this block.
+                if (index >= setup.Products.Count)
+                {
+                    if (setup.SkippedIndexes is not { Count: > 0 })
+                    {
+                        break;
+                    }
+                    var latest = await dataService.GetRunAsync(runId, cancellationToken);
+                    if (latest is null || latest.Setup.Products.Count <= index)
+                    {
+                        break;
+                    }
+                    setup.Products = latest.Setup.Products;
+                }
 
                 if (pauseToken.IsCancellationRequested)
                 {
                     await dataService.MarkPausedAsync(runId, cancellationToken);
                     return;
                 }
-
-                var product = setup.Products[index];
 
                 if (index > 0)
                 {
@@ -70,7 +84,7 @@ public sealed class ManualCheckExecutionService(
                     }
                 }
 
-                if (await dataService.ClaimAndSkipAsync(runId, index, product.ProductId, cancellationToken))
+                if (await dataService.ClaimAndSkipAsync(runId, index, setup, cancellationToken))
                 {
                     var statusAfterSkip = await dataService.UpdateProgressAsync(
                         runId, index + 1, results.Matches.Count, results.Errors.Count, results, cancellationToken);
@@ -81,6 +95,7 @@ public sealed class ManualCheckExecutionService(
                     continue;
                 }
 
+                var product = setup.Products[index];
                 var productTrace = CreateProductTrace(product);
                 results.ProductTraces.Add(productTrace);
                 var productStartedTimestamp = Stopwatch.GetTimestamp();

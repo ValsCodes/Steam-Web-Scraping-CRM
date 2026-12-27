@@ -7,8 +7,6 @@ using SteamApp.Application.DTOs.ScrapeHistory;
 using SteamApp.Contracts.WatchItem;
 using SteamApp.Domain.Entities;
 using SteamApp.Domain.Enums;
-using SteamApp.Infrastructure.Persistence;
-using SteamApp.Application.Abstractions.Services;
 
 namespace SteamApp.Infrastructure.Persistence.Repositories;
 

@@ -12,21 +12,21 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using SteamApp.Infrastructure.Persistence;
-using SteamApp.Application.Abstractions.Services;
-using SteamApp.WebAPI;
-using SteamApp.WebAPI.Workers;
 using SteamApp.Application.Abstractions.Messaging;
+using SteamApp.Application.Abstractions.Services;
+using SteamApp.Infrastructure.Persistence;
+using SteamApp.WebAPI;
 using SteamApp.WebAPI.Security;
+using SteamApp.WebAPI.Workers;
 
 namespace SteamApp.IntegrationTests.Support;
 
 public sealed class SteamAppFactory : WebApplicationFactory<Program>
 {
-    private readonly Dictionary<string, string?> originalEnvironment = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string?> environmentValues;
-    private readonly SqliteConnection connection;
-    private readonly string? sharedDatabase;
+    private readonly Dictionary<string, string?> _originalEnvironment = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string?> _environmentValues;
+    private readonly SqliteConnection _connection;
+    private readonly string? _sharedDatabase;
 
     public SteamAppFactory(
         string environmentName = "IntegrationTesting",
@@ -39,13 +39,13 @@ public sealed class SteamAppFactory : WebApplicationFactory<Program>
         WishlistService = new FakeWishlistService();
         EmailService = new CapturingEmailService();
         MessagePublisher = new CapturingMessagePublisher();
-        this.sharedDatabase = sharedDatabase;
-        connection = new SqliteConnection(sharedDatabase == null
+        _sharedDatabase = sharedDatabase;
+        _connection = new SqliteConnection(sharedDatabase == null
             ? "Data Source=:memory:"
             : new SqliteConnectionStringBuilder { DataSource = sharedDatabase, Mode = SqliteOpenMode.Memory, Cache = SqliteCacheMode.Shared }.ToString());
-        connection.Open();
+        _connection.Open();
 
-        environmentValues = applyDefaultConfiguration
+        _environmentValues = applyDefaultConfiguration
             ? CreateDefaultEnvironment()
             : new Dictionary<string, string?>(StringComparer.Ordinal);
 
@@ -53,7 +53,7 @@ public sealed class SteamAppFactory : WebApplicationFactory<Program>
         {
             foreach (var (key, value) in overrides)
             {
-                environmentValues[key] = value;
+                _environmentValues[key] = value;
             }
         }
 
@@ -127,10 +127,14 @@ public sealed class SteamAppFactory : WebApplicationFactory<Program>
             services.RemoveAll<ApplicationDbContext>();
             services.AddDbContextFactory<ApplicationDbContext>(opts =>
             {
-                if (sharedDatabase == null)
-                    opts.UseSqlite(connection);
+                if (_sharedDatabase == null)
+                {
+                    opts.UseSqlite(_connection);
+                }
                 else
-                    opts.UseSqlite(connection.ConnectionString);
+                {
+                    opts.UseSqlite(_connection.ConnectionString);
+                }
             });
             services.Configure<HttpsRedirectionOptions>(opts =>
                 opts.HttpsPort = 443);
@@ -155,7 +159,7 @@ public sealed class SteamAppFactory : WebApplicationFactory<Program>
 
         if (disposing)
         {
-            connection.Dispose();
+            _connection.Dispose();
             RestoreEnvironment();
         }
     }
@@ -187,16 +191,16 @@ public sealed class SteamAppFactory : WebApplicationFactory<Program>
 
     private void ApplyEnvironment()
     {
-        foreach (var (key, value) in environmentValues)
+        foreach (var (key, value) in _environmentValues)
         {
-            originalEnvironment[key] = Environment.GetEnvironmentVariable(key);
+            _originalEnvironment[key] = Environment.GetEnvironmentVariable(key);
             Environment.SetEnvironmentVariable(key, value);
         }
     }
 
     private void RestoreEnvironment()
     {
-        foreach (var (key, value) in originalEnvironment)
+        foreach (var (key, value) in _originalEnvironment)
         {
             Environment.SetEnvironmentVariable(key, value);
         }

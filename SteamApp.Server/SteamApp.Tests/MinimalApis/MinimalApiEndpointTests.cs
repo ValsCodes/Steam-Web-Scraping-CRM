@@ -1,6 +1,4 @@
-using Wire = SteamApp.Contracts.Enums;
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +14,7 @@ using SteamApp.Domain.Enums;
 using SteamApp.Infrastructure.Persistence;
 using SteamApp.Tests.TestSupport;
 using SteamApp.WebAPI.Security;
+using Wire = SteamApp.Contracts.Enums;
 
 namespace SteamApp.Tests.MinimalApis;
 

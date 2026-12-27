@@ -1,5 +1,8 @@
 <Project>
   <PropertyGroup>
+    <!-- XML output enables IDE0005. Public API documentation is incremental. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
   </PropertyGroup>

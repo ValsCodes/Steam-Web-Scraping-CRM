@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using Microsoft.Extensions.Options;
 using SteamApp.Infrastructure.ExternalServices;
-using SteamApp.Application.Abstractions.Services;
 
 namespace SteamApp.Tests.Services;
 

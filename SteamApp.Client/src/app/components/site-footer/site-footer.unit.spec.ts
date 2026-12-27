@@ -37,14 +37,12 @@ describe('SiteFooter', () => {
 
     expect(links.map((link) => link.textContent?.trim())).toEqual([
       'Home',
-      'Pricing',
       'About',
       'FAQ',
       'External Link Disclosure',
     ]);
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/home',
-      '/pricing',
       '/about',
       '/faq',
       '/external-link-disclosure',
@@ -60,7 +58,7 @@ describe('SiteFooter', () => {
     const feedbackLink = links.find((link) => link.textContent?.trim() === 'Feedback');
     const sendFeedbackLink = links.find((link) => link.textContent?.trim() === 'Send Feedback');
 
-    expect(feedbackLink?.getAttribute('href')).toBe('/feedback');
+    expect(feedbackLink).toBeUndefined();
     expect(sendFeedbackLink?.getAttribute('href')).toBe('/feedback/send');
     expect(links.map(link => link.getAttribute('href'))).not.toContain('/games');
     expect(links.map(link => link.getAttribute('href'))).not.toContain('/products');

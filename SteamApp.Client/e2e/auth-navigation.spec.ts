@@ -22,9 +22,16 @@ test('redirects protected routes to login and sends authenticated catalog reques
 
 test('public navigation sets canonical URLs and sign-in stays out of search', async ({ page }) => {
   await mockSteamApi(page);
-  for (const path of ['/home', '/pricing', '/about', '/faq', '/login']) {
+  for (const path of ['/home', '/about', '/faq', '/login']) {
     await page.goto(path);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', new URL(path, page.url()).href);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', path === '/login' ? 'noindex,follow' : 'index,follow');
+  }
+});
+
+test('removed pages use the missing page view', async ({ page }) => {
+  for (const path of ['/pricing', '/feedback', '/watch-list', '/watch-list/create', '/watch-list/edit/1']) {
+    await page.goto(path);
+    await expect(page.locator('.not-found__eyebrow')).toHaveText('404');
   }
 });

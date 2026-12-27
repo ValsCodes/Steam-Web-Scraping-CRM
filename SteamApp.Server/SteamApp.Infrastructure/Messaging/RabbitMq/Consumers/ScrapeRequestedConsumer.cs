@@ -1,17 +1,17 @@
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.DependencyInjection;
-using SteamApp.Infrastructure.Observability;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
-using SteamApp.Infrastructure.Messaging.Handlers.Scraping;
 using SteamApp.Contracts.Events.Scraping;
+using SteamApp.Infrastructure.Messaging.Handlers.Scraping;
 using SteamApp.Infrastructure.Messaging.RabbitMq.Connection;
 using SteamApp.Infrastructure.Messaging.RabbitMq.Options;
+using SteamApp.Infrastructure.Observability;
 
 namespace SteamApp.Infrastructure.Messaging.RabbitMq.Consumers;
 
@@ -21,7 +21,7 @@ public sealed class ScrapeRequestedConsumer(
     IServiceScopeFactory scopeFactory,
     ILogger<ScrapeRequestedConsumer> logger) : BackgroundService
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new()
+    private static readonly JsonSerializerOptions _serializerOptions = new()
     {
         PropertyNameCaseInsensitive = true
     };
@@ -144,7 +144,7 @@ public sealed class ScrapeRequestedConsumer(
     {
         string json = Encoding.UTF8.GetString(body);
 
-        return JsonSerializer.Deserialize<ScrapeRequested>(json, SerializerOptions)
+        return JsonSerializer.Deserialize<ScrapeRequested>(json, _serializerOptions)
             ?? throw new InvalidOperationException("Scrape request message payload is empty.");
     }
 }

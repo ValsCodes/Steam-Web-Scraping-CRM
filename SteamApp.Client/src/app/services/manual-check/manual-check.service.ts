@@ -29,6 +29,10 @@ export class ManualCheckService {
       `${this.baseUrl}/pending/${id}`, { params: { isQueue } });
   }
 
+  requeue(id: number, isQueue: boolean, listId: number, productId: number) {
+    return this.http.delete<void>(`${this.baseUrl}/pending/${id}/${listId}/${productId}`, { params: { isQueue } });
+  }
+
   skip(id: number, isQueue: boolean, listId: number, productId: number, persistent: boolean) {
     return this.http.post<void>(`${this.baseUrl}/pending/${id}/${listId}/${productId}`, {}, { params: { isQueue, persistent } });
   }

@@ -1,5 +1,4 @@
 using SteamApp.Application.Abstractions.Persistence;
-using SteamApp.Application.Abstractions.Services;
 
 namespace SteamApp.WebAPI.Workers;
 

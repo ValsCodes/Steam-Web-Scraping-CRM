@@ -1,7 +1,6 @@
 <div class="site-header">
   <nav class="site-header__nav" aria-label="Primary navigation">
     <a routerLink="/home" routerLinkActive="active">Home</a>
-    <!-- <a routerLink="/pricing" routerLinkActive="active">Pricing</a> -->
     <a routerLink="/about" routerLinkActive="active">About</a>
     <a routerLink="/faq" routerLinkActive="active">FAQ</a>
 
@@ -18,7 +17,6 @@
         <a routerLink="/automatic-queue" routerLinkActive="active">Automatic Queue</a>
       }
       <!-- <a routerLink="/pixels" routerLinkActive="active">Pixels</a> -->
-      <a routerLink="/watch-list" routerLinkActive="active">Custom Watch List</a>     
       <a routerLink="/feedback/send" routerLinkActive="active">Send Feedback</a>
       @if (currentUser?.isAdmin) {
         <steam-dropdown

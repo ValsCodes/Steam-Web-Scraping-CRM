@@ -3,8 +3,8 @@ using MailKit.Security;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using MimeKit;
-using SteamApp.Infrastructure.ExternalServices;
 using SteamApp.Application.Abstractions.Services;
+using SteamApp.Infrastructure.ExternalServices;
 
 namespace SteamApp.Tests.Services;
 
@@ -143,14 +143,14 @@ public sealed class EmailServiceTests
     private sealed class FakeEmailSmtpClientFactory(
         params FakeEmailSmtpClient[] clients) : IEmailSmtpClientFactory
     {
-        private readonly Queue<FakeEmailSmtpClient> clients = new(clients);
+        private readonly Queue<FakeEmailSmtpClient> _clients = new(clients);
 
         public int CreateCalls { get; private set; }
 
         public IEmailSmtpClient Create()
         {
             CreateCalls++;
-            return clients.Dequeue();
+            return _clients.Dequeue();
         }
     }
 

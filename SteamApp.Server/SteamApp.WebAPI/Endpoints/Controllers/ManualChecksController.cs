@@ -1,15 +1,15 @@
-using Microsoft.EntityFrameworkCore;
-using SteamApp.Infrastructure.Persistence;
-using SteamApp.Application.Abstractions.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using SteamApp.Contracts.ManualCheck;
-using SteamApp.Contracts.Pagination;
+using Microsoft.EntityFrameworkCore;
+using SteamApp.Application.Abstractions.Persistence;
 using SteamApp.Application.Abstractions.Services;
 using SteamApp.Application.Common.Exceptions;
 using SteamApp.Application.Common.Results;
+using SteamApp.Contracts.ManualCheck;
+using SteamApp.Contracts.Pagination;
 using SteamApp.Infrastructure.ExternalServices.ManualChecks;
+using SteamApp.Infrastructure.Persistence;
 using SteamApp.WebAPI.Security;
 
 namespace SteamApp.WebAPI.Endpoints.Controllers;
@@ -53,6 +53,20 @@ public sealed class ManualChecksController(
             return Forbid();
         }
         return Ok(await dataService.PendingAsync(userId, id, isQueue, cancellationToken));
+    }
+
+    [HttpDelete("pending/{id:long}/{listId:long}/{productId:long}")]
+    public async Task<IActionResult> Requeue(long id, long listId, long productId, bool isQueue, CancellationToken cancellationToken)
+    {
+        if (User.GetUserId() is not { } userId || (isQueue && !User.IsInRole(SecurityPolicies.AdminRole)))
+        {
+            return Forbid();
+        }
+        if (!await dataService.RequeueAsync(userId, id, isQueue, listId, productId, cancellationToken))
+        {
+            return Conflict("This product is no longer skipped in an active run.");
+        }
+        return NoContent();
     }
 
     [HttpPost("pending/{id:long}/{listId:long}/{productId:long}")]
@@ -124,9 +138,17 @@ public sealed class ManualChecksController(
         try
         {
             var userId = User.GetUserId();
-            if (userId is null) return Unauthorized();
+            if (userId is null)
+            {
+                return Unauthorized();
+            }
+
             if (gameUrlId.HasValue &&
-                !await dataService.UserOwnsGameUrlAsync(userId, gameUrlId.Value, cancellationToken)) return NotFound();
+                !await dataService.UserOwnsGameUrlAsync(userId, gameUrlId.Value, cancellationToken))
+            {
+                return NotFound();
+            }
+
             var presets = await dataService.GetPresetsAsync(userId, gameId, gameUrlId, cancellationToken);
             if (!User.IsInRole(SecurityPolicies.AdminRole))
             {
@@ -158,8 +180,16 @@ public sealed class ManualChecksController(
         try
         {
             var userId = User.GetUserId();
-            if (userId is null) return Unauthorized();
-            if (!await dataService.UserOwnsGameAsync(userId, input.GameId, cancellationToken)) return NotFound();
+            if (userId is null)
+            {
+                return Unauthorized();
+            }
+
+            if (!await dataService.UserOwnsGameAsync(userId, input.GameId, cancellationToken))
+            {
+                return NotFound();
+            }
+
             var preset = await dataService.CreatePresetAsync(userId, input, cancellationToken);
             return CreatedAtAction(nameof(GetPresets), new { gameId = preset.GameId }, preset);
         }
@@ -183,9 +213,17 @@ public sealed class ManualChecksController(
         try
         {
             var userId = User.GetUserId();
-            if (userId is null) return Unauthorized();
+            if (userId is null)
+            {
+                return Unauthorized();
+            }
+
             if (!await dataService.UserOwnsPresetAsync(userId, id, cancellationToken) ||
-                !await dataService.UserOwnsGameAsync(userId, input.GameId, cancellationToken)) return NotFound();
+                !await dataService.UserOwnsGameAsync(userId, input.GameId, cancellationToken))
+            {
+                return NotFound();
+            }
+
             return Ok(await dataService.UpdatePresetAsync(userId, id, input, cancellationToken));
         }
         catch (ManualCheckRequestException exception)
@@ -207,8 +245,16 @@ public sealed class ManualChecksController(
         try
         {
             var userId = User.GetUserId();
-            if (userId is null) return Unauthorized();
-            if (!await dataService.UserOwnsPresetAsync(userId, id, cancellationToken)) return NotFound();
+            if (userId is null)
+            {
+                return Unauthorized();
+            }
+
+            if (!await dataService.UserOwnsPresetAsync(userId, id, cancellationToken))
+            {
+                return NotFound();
+            }
+
             await dataService.DeletePresetAsync(userId, id, cancellationToken);
             return NoContent();
         }
@@ -229,7 +275,11 @@ public sealed class ManualChecksController(
         try
         {
             var userId = User.GetUserId();
-            if (userId is null) return Unauthorized();
+            if (userId is null)
+            {
+                return Unauthorized();
+            }
+
             var preset = await dataService.ClonePresetAsync(userId, id, cancellationToken);
             return CreatedAtAction(nameof(GetPresets), new { gameId = preset.GameId }, preset);
         }
@@ -277,7 +327,11 @@ public sealed class ManualChecksController(
         try
         {
             var userId = User.GetUserId();
-            if (userId is null) return Unauthorized();
+            if (userId is null)
+            {
+                return Unauthorized();
+            }
+
             await EnsureAutomationAccessAsync(cancellationToken);
             var combination = input.PresetCombination;
             if (!User.IsInRole(SecurityPolicies.AdminRole) &&
@@ -347,7 +401,11 @@ public sealed class ManualChecksController(
         try
         {
             var userId = User.GetUserId();
-            if (userId is null) return Unauthorized();
+            if (userId is null)
+            {
+                return Unauthorized();
+            }
+
             var runs = await dataService.GetRunsAsync(userId, gameId, take, cancellationToken);
             foreach (var run in runs)
             {
@@ -371,7 +429,11 @@ public sealed class ManualChecksController(
         CancellationToken cancellationToken = default)
     {
         var userId = User.GetUserId();
-        if (userId is null) return Unauthorized();
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
         if (request.FromUtc >= request.ToUtcExclusive)
         {
             return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Invalid history date range",
@@ -394,8 +456,16 @@ public sealed class ManualChecksController(
         try
         {
             var userId = User.GetUserId();
-            if (userId is null) return Unauthorized();
-            if (!await dataService.UserOwnsRunAsync(userId, id, cancellationToken)) return NotFound();
+            if (userId is null)
+            {
+                return Unauthorized();
+            }
+
+            if (!await dataService.UserOwnsRunAsync(userId, id, cancellationToken))
+            {
+                return NotFound();
+            }
+
             var run = await dataService.GetRunAsync(id, cancellationToken);
             return run is null ? NotFound() : Ok(VisibleRun(run));
         }

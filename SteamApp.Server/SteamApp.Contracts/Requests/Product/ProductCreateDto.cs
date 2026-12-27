@@ -1,12 +1,11 @@
-﻿namespace SteamApp.Contracts.Product
+namespace SteamApp.Contracts.Product;
+
+public sealed class ProductCreateDto
 {
-    public sealed class ProductCreateDto
-    {
-        public long GameId { get; set; }
-        public string Name { get; set; } = string.Empty;
+    public long GameId { get; set; }
+    public string Name { get; set; } = string.Empty;
 
-        public bool IsActive { get; set; }
+    public bool IsActive { get; set; }
 
-        public int? Rating { get; set; }
-    }
+    public int? Rating { get; set; }
 }

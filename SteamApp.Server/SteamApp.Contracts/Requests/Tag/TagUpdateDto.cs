@@ -1,15 +1,14 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
-namespace SteamApp.Contracts.Tag
+namespace SteamApp.Contracts.Tag;
+
+public class TagUpdateDto
 {
-    public class TagUpdateDto
-    {
-        [Required]
-        [MaxLength(255)]
-        public string Name { get; set; } = null!;
+    [Required]
+    [MaxLength(255)]
+    public string Name { get; set; } = null!;
 
-        public bool? IsActive { get; set; }
+    public bool? IsActive { get; set; }
 
-        public long? ItemGroupId { get; set; }
-    }
+    public long? ItemGroupId { get; set; }
 }

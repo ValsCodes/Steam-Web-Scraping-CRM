@@ -1,11 +1,10 @@
-﻿using SteamApp.Domain.Entities;
+using SteamApp.Domain.Entities;
 
-namespace SteamApp.Application.Abstractions.Persistence
+namespace SteamApp.Application.Abstractions.Persistence;
+
+public interface ISteamRepository
 {
-    public interface ISteamRepository
-    {
-        Task<GameUrl> GetGameUrl(long gameUrlId);
+    Task<GameUrl> GetGameUrl(long gameUrlId);
 
-        Task<Game> GetGame(long gameId);
-    }
+    Task<Game> GetGame(long gameId);
 }

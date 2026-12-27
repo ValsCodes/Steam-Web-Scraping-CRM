@@ -5,7 +5,7 @@ namespace SteamApp.WebAPI.Security;
 
 public sealed class CatalogMutationAuthorizationMiddleware(RequestDelegate next)
 {
-    private static readonly string[] CatalogPrefixes =
+    private static readonly string[] _catalogPrefixes =
     [
         "/api/games",
         "/api/game-urls",
@@ -50,6 +50,6 @@ public sealed class CatalogMutationAuthorizationMiddleware(RequestDelegate next)
             return false;
         }
 
-        return CatalogPrefixes.Any(prefix => request.Path.StartsWithSegments(prefix, StringComparison.OrdinalIgnoreCase));
+        return _catalogPrefixes.Any(prefix => request.Path.StartsWithSegments(prefix, StringComparison.OrdinalIgnoreCase));
     }
 }

@@ -12,7 +12,7 @@ internal static class SteamMarketActions
     public const int RateLimitExceeded = 84;
 
     private const int MaxResponseBytes = 8 * 1024 * 1024;
-    private static readonly string[] LocaleParameters = ["country", "language", "currency"];
+    private static readonly string[] _localeParameters = ["country", "language", "currency"];
 
     public static Uri CreateUri(string action, object[] arguments, Uri source)
     {
@@ -22,7 +22,7 @@ internal static class SteamMarketActions
             ["qp"] = JsonConvert.SerializeObject(arguments)
         };
         var sourceQuery = QueryHelpers.ParseQuery(source.Query);
-        foreach (var name in LocaleParameters)
+        foreach (var name in _localeParameters)
         {
             if (sourceQuery.TryGetValue(name, out var value))
             {

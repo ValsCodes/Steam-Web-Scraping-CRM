@@ -6,14 +6,13 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { Observable, finalize } from 'rxjs';
-import { toCanvas } from 'qrcode';
+import { encode } from 'uqr';
 import { AuthService, MfaSetup, MfaStatus } from '../../services';
 
 @Component({
   selector: 'steam-profile-mfa',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './profile-mfa.component.html',
-  styleUrl: './profile-page.scss',
 })
 export class ProfileMfaComponent implements OnInit {
   private readonly auth = inject(AuthService);
@@ -33,11 +32,29 @@ export class ProfileMfaComponent implements OnInit {
       const canvas = this.qrCanvas()?.nativeElement;
       const setup = this.setup();
       if (canvas && setup) {
-        void toCanvas(canvas, setup.otpAuthUri, { width: 224 }).catch(() => {
+        try {
+          const qr = encode(setup.otpAuthUri, { border: 4 });
+          const scale = Math.max(1, Math.floor(224 / qr.size));
+          const offset = Math.floor((224 - qr.size * scale) / 2);
+          canvas.width = canvas.height = 224;
+          const context = canvas.getContext('2d');
+          if (!context) {
+            this.qrError.set(true);
+            return;
+          }
+          context.fillStyle = 'white';
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          context.fillStyle = 'black';
+          qr.data.forEach((row, y) => row.forEach((dark, x) => {
+            if (dark) {
+              context.fillRect(offset + x * scale, offset + y * scale, scale, scale);
+            }
+          }));
+        } catch {
           if (this.setup() === setup) {
             this.qrError.set(true);
           }
-        });
+        }
       }
     });
   }

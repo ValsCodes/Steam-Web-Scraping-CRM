@@ -4,9 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.EntityFrameworkCore;
 using SteamApp.Contracts.Automation;
 using SteamApp.Domain.Entities;
-using SteamApp.Infrastructure.Persistence;
 using SteamApp.Infrastructure.Identity;
-using SteamApp.Application.Abstractions.Services;
 using SteamApp.Application.Common.Exceptions;
 
 namespace SteamApp.Infrastructure.Persistence.Repositories;

@@ -5,8 +5,8 @@ namespace SteamApp.Infrastructure.ExternalServices;
 
 internal static class SteamScrapeDestination
 {
-    private static readonly string[] CommunityHosts = ["steamcommunity.com", "www.steamcommunity.com"];
-    private static readonly string[] AssetHosts =
+    private static readonly string[] _communityHosts = ["steamcommunity.com", "www.steamcommunity.com"];
+    private static readonly string[] _assetHosts =
     [
         "community.akamai.steamstatic.com",
         "community.cloudflare.steamstatic.com",
@@ -22,7 +22,7 @@ internal static class SteamScrapeDestination
     public static Uri RequireMarketUrl(string url)
     {
         var uri = ParseHttps(url);
-        if (uri is null || !CommunityHosts.Contains(uri.IdnHost, StringComparer.OrdinalIgnoreCase) ||
+        if (uri is null || !_communityHosts.Contains(uri.IdnHost, StringComparer.OrdinalIgnoreCase) ||
             !uri.AbsolutePath.StartsWith("/market/", StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException("The scrape URL must be an HTTPS Steam Community Market URL.");
@@ -34,7 +34,7 @@ internal static class SteamScrapeDestination
     public static Uri RequireAssetUrl(string url)
     {
         var uri = ParseHttps(url);
-        if (uri is null || !AssetHosts.Contains(uri.IdnHost, StringComparer.OrdinalIgnoreCase))
+        if (uri is null || !_assetHosts.Contains(uri.IdnHost, StringComparer.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException("The listing image must be hosted by a Steam asset server.");
         }
@@ -44,7 +44,7 @@ internal static class SteamScrapeDestination
 
     public static void ConfigureBrowser(ChromeOptions options)
     {
-        var permittedHosts = CommunityHosts.Concat(AssetHosts).Select(host => $"EXCLUDE {host}");
+        var permittedHosts = _communityHosts.Concat(_assetHosts).Select(host => $"EXCLUDE {host}");
         options.AddArgument($"--host-resolver-rules=MAP * ~NOTFOUND, {string.Join(", ", permittedHosts)}");
         options.AddArgument("--no-proxy-server");
         options.AddUserProfilePreference("profile.default_content_setting_values.popups", 2);
@@ -57,8 +57,8 @@ internal static class SteamScrapeDestination
         {
             RequestMatcher = request =>
                 ParseHttps(request.Url) is not { } uri ||
-                (!CommunityHosts.Contains(uri.IdnHost, StringComparer.OrdinalIgnoreCase) &&
-                    !AssetHosts.Contains(uri.IdnHost, StringComparer.OrdinalIgnoreCase)),
+                (!_communityHosts.Contains(uri.IdnHost, StringComparer.OrdinalIgnoreCase) &&
+                    !_assetHosts.Contains(uri.IdnHost, StringComparer.OrdinalIgnoreCase)),
             ResponseSupplier = _ => new HttpResponseData { StatusCode = 403, Body = string.Empty }
         });
         return network.StartMonitoring();

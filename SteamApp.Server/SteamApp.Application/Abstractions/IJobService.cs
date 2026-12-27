@@ -1,7 +1,6 @@
-﻿namespace SteamApp.Application.Abstractions
+namespace SteamApp.Application.Abstractions;
+
+public interface IJobService
 {
-    public interface IJobService
-    {
-        Task RunAsync(CancellationToken ct);
-    }
+    Task RunAsync(CancellationToken ct);
 }

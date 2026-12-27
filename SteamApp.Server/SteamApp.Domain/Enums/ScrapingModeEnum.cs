@@ -1,10 +1,9 @@
-namespace SteamApp.Domain.Enums
+namespace SteamApp.Domain.Enums;
+
+public enum ScrapingModeEnum
 {
-    public enum ScrapingModeEnum
-    {
-        ManualBatch = 1,
-        Batch = 2,
-        PixelBatch = 3,
-        PublicApi = 4
-    }
+    ManualBatch = 1,
+    Batch = 2,
+    PixelBatch = 3,
+    PublicApi = 4
 }

@@ -1,23 +1,21 @@
-using SteamApp.Application.Common.Pagination;
-using SteamApp.Infrastructure.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
-using SteamApp.Contracts.WishListItem;
-using SteamApp.Application.DTOs.WishListItem;
+using SteamApp.Application.Abstractions.Services;
 using SteamApp.Application.Common.Results;
+using SteamApp.Application.DTOs.WishListItem;
+using SteamApp.Contracts.Pagination;
 using SteamApp.Domain.Entities;
 using SteamApp.Domain.Enums;
-using SteamApp.Application.Abstractions.Services;
+using SteamApp.Infrastructure.Persistence.Repositories;
 using SteamApp.Tests.TestSupport;
-using SteamApp.Contracts.Pagination;
 
 namespace SteamApp.Tests.Services;
 
 [TestFixture]
 public sealed class WishlistCheckExecutionServiceTests
 {
-    private static readonly DateTimeOffset TestNow = new(
+    private static readonly DateTimeOffset _testNow = new(
         2026,
         10,
         2,
@@ -77,7 +75,7 @@ public sealed class WishlistCheckExecutionServiceTests
 
         var result = await service.ExecuteScheduledAsync(
             1,
-            TestNow.UtcDateTime.AddSeconds(-10),
+            _testNow.UtcDateTime.AddSeconds(-10),
             "scheduled-trace",
             CancellationToken.None);
 
@@ -155,9 +153,9 @@ public sealed class WishlistCheckExecutionServiceTests
                 GameName = "Alpha Game",
                 Source = WishListCheckSourceEnum.Manual,
                 Status = WishListCheckStatusEnum.Succeeded,
-                RequestedAtUtc = TestNow.UtcDateTime.AddMinutes(index),
-                StartedAtUtc = TestNow.UtcDateTime.AddMinutes(index),
-                CompletedAtUtc = TestNow.UtcDateTime.AddMinutes(index).AddSeconds(1),
+                RequestedAtUtc = _testNow.UtcDateTime.AddMinutes(index),
+                StartedAtUtc = _testNow.UtcDateTime.AddMinutes(index),
+                CompletedAtUtc = _testNow.UtcDateTime.AddMinutes(index).AddSeconds(1),
                 CorrelationId = $"trace-{index}"
             });
         }
@@ -198,7 +196,7 @@ public sealed class WishlistCheckExecutionServiceTests
         return new WishlistCheckExecutionService(
             database.Factory,
             wishlistService,
-            new FixedTimeProvider(TestNow),
+            new FixedTimeProvider(_testNow),
             NullLogger<WishlistCheckExecutionService>.Instance);
     }
 

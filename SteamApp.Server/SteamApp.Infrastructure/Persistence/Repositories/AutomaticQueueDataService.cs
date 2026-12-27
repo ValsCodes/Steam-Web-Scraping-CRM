@@ -11,10 +11,8 @@ using Newtonsoft.Json;
 using SteamApp.Contracts.AutomaticQueue;
 using SteamApp.Application.DTOs.AutomaticQueue;
 using SteamApp.Contracts.ManualCheck;
-using SteamApp.Application.DTOs.ManualCheck;
 using SteamApp.Domain.Entities;
 using SteamApp.Domain.Enums;
-using SteamApp.Infrastructure.Persistence;
 using SteamApp.Application.Abstractions.Services;
 using SteamApp.Application.Common.Exceptions;
 

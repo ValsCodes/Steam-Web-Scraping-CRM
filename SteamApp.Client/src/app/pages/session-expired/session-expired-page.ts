@@ -9,7 +9,6 @@ import { AuthService } from '../../services';
   standalone: true,
   imports: [CommonModule, RouterModule],
   templateUrl: './session-expired-page.html',
-  styleUrl: './session-expired-page.scss',
 })
 export class SessionExpiredPage {
   constructor(

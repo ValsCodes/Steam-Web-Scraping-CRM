@@ -1,16 +1,14 @@
 using System.Data.Common;
-using Microsoft.AspNetCore.Hosting;
+using System.Net;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
-using System.Net;
-using System.Net.Http.Json;
-using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using SteamApp.Domain.Entities;
 using SteamApp.Domain.Enums;
-using SteamApp.Infrastructure.Persistence;
 using SteamApp.Infrastructure.Identity;
+using SteamApp.Infrastructure.Persistence;
 using SteamApp.IntegrationTests.Support;
 
 namespace SteamApp.IntegrationTests.MinimalApis;
@@ -278,12 +276,17 @@ public sealed class GameUrlProductStockIntegrationTests
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         db.Users.Add(new ApplicationUser
         {
-            Id = "second-user", UserName = "second-user", SecurityStamp = IntegrationSeed.UserSecurityStamp,
+            Id = "second-user",
+            UserName = "second-user",
+            SecurityStamp = IntegrationSeed.UserSecurityStamp,
         });
         (await db.GameUrlsProducts.FindAsync(1L, 1L))!.CurrentStock = 70;
         db.GameUrlProductStockHistories.Add(new GameUrlProductStockHistory
         {
-            ProductId = 1, GameUrlId = 1, UserId = IntegrationSeed.UserId, NewStock = 70,
+            ProductId = 1,
+            GameUrlId = 1,
+            UserId = IntegrationSeed.UserId,
+            NewStock = 70,
         });
         await db.SaveChangesAsync();
 

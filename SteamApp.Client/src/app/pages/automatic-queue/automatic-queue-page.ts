@@ -49,7 +49,6 @@ type EditorBlock = AutomaticQueueBlockWrite & Partial<AutomaticQueueBlock>;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PendingProductsComponent, CommonModule, FormsModule, DragDropModule, MatButtonModule, MatDialogModule, MatIconModule, MatMenuModule, BetaBadgeComponent],
   templateUrl: './automatic-queue-page.html',
-  styleUrl: './automatic-queue-page.scss',
 })
 export class AutomaticQueuePage implements OnInit, OnDestroy {
   private readonly service = inject(AutomaticQueueService);

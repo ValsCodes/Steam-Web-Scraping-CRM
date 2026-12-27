@@ -1,21 +1,21 @@
-using Wire = SteamApp.Contracts.Enums;
 using System.Diagnostics;
-using SteamApp.Infrastructure.Observability;
-using SteamApp.Infrastructure.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using SteamApp.Application.Abstractions.Services;
+using SteamApp.Application.Common.Exceptions;
+using SteamApp.Application.Features.ManualChecks;
 using SteamApp.Contracts.AutomaticQueue;
 using SteamApp.Contracts.ManualCheck;
 using SteamApp.Contracts.Pagination;
 using SteamApp.Domain.Entities;
 using SteamApp.Domain.Enums;
+using SteamApp.Infrastructure.Observability;
+using SteamApp.Infrastructure.Persistence.Repositories;
 using SteamApp.Tests.TestSupport;
-using SteamApp.Application.Common.Exceptions;
-using SteamApp.Application.Features.ManualChecks;
-using SteamApp.Application.Abstractions.Services;
-using Microsoft.Extensions.Logging.Abstractions;
-using Moq;
+using Wire = SteamApp.Contracts.Enums;
 
 namespace SteamApp.Tests.Services;
 
@@ -45,12 +45,26 @@ public sealed class ManualCheckDataServiceTests
         await service.PauseAsync(first.Id, token);
         Assert.That((await service.PendingAsync(user, first.Id, false, token)).Single().Skipped, Is.True);
 
+        Assert.That(await service.RequeueAsync("other", first.Id, false, 1, 1, token), Is.False);
+        if (persistent)
+        {
+            Assert.That(await service.RequeueAsync(user, first.Id, false, 1, 1, token), Is.False);
+            await service.RestoreAsync(user, 1, 1, token);
+        }
+        Assert.That(await service.RequeueAsync(user, first.Id, false, 1, 1, token), Is.True);
+        Assert.That(await service.RequeueAsync(user, first.Id, false, 1, 1, token), Is.False);
+        Assert.That((await service.PendingAsync(user, first.Id, false, token)).Single().Skipped, Is.False);
+
+        if (persistent)
+        {
+            Assert.That(await service.SkipAsync(user, first.Id, false, 1, 1, true, token), Is.True);
+        }
         var second = await service.CreateRunFromSetupAsync(setup, token);
-        Assert.That(await service.ClaimAndSkipAsync(second.Id, 0, 1, token), Is.EqualTo(persistent));
+        Assert.That(await service.ClaimAndSkipAsync(second.Id, 0, setup, token), Is.EqualTo(persistent));
         Assert.That(await service.SkipAsync(user, second.Id, false, 1, 1, false, token), Is.False);
         setup.CheckOnceIds = [1];
         var third = await service.CreateRunFromSetupAsync(setup, token);
-        Assert.That(await service.ClaimAndSkipAsync(third.Id, 0, 1, token), Is.False);
+        Assert.That(await service.ClaimAndSkipAsync(third.Id, 0, setup, token), Is.False);
         Assert.That((await service.ExclusionsAsync(user, 1, token)).Count, Is.EqualTo(persistent ? 1 : 0));
         await service.RestoreAsync(user, 1, 1, token);
         Assert.That(await service.ExclusionsAsync(user, 1, token), Is.Empty);
@@ -1662,10 +1676,10 @@ public sealed class ManualCheckDataServiceTests
 
     private sealed class MutableTimeProvider(DateTimeOffset utcNow) : TimeProvider
     {
-        private DateTimeOffset current = utcNow;
+        private DateTimeOffset _current = utcNow;
 
-        public override DateTimeOffset GetUtcNow() => current;
+        public override DateTimeOffset GetUtcNow() => _current;
 
-        public void Advance(TimeSpan duration) => current = current.Add(duration);
+        public void Advance(TimeSpan duration) => _current = _current.Add(duration);
     }
 }
