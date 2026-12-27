@@ -51,7 +51,7 @@ describe('AdvancedStockDialogComponent', () => {
     expect(content).toContain('My Inventory');
     expect(content).toContain('Community Market');
     expect(content).toContain('Rocket Launcher');
-    expect(content).toContain('Changes here affect only your inventory for this product and Game URL.');
+    expect(content).toContain('Changes here affect only your inventory for this product and Product List.');
     expect(content).toContain('No inventory changes yet.');
     expect(service.getCurrentStockHistory).toHaveBeenCalledOnceWith(4, 7, 1, 25);
   });

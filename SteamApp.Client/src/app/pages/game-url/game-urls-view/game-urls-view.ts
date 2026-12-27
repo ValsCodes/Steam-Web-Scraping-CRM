@@ -189,9 +189,9 @@ export class GameUrlsView implements OnInit, OnDestroy {
     .open(ConfirmDialogComponent, {
       width: '420px',
       data: {
-        title: 'Delete Game URL',
+        title: 'Delete Product List',
         subtitle: 'This action cannot be undone.',
-        message: 'Are you sure you want to delete this Game URL?',
+        message: 'Are you sure you want to delete this Product List?',
         confirmText: 'Delete',
         cancelText: 'Cancel',
       },

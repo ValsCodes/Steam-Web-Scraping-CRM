@@ -4,15 +4,20 @@ import {
   Component,
   OnDestroy,
   OnInit,
+  signal,
 } from '@angular/core';
+import { PendingProductsComponent } from './pending-products.component';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import {
   BehaviorSubject,
+  catchError,
   concatMap,
+  exhaustMap,
   finalize,
   map,
+  merge,
   Observable,
   of,
   startWith,
@@ -34,7 +39,6 @@ import {
   ManualCheckProductTrace,
   ManualCheckPresetCombinationWrite,
   ManualCheckRunDetail,
-  ScrapingMode,
   ScrapingModeEnum,
   Tag,
 } from '../../models';
@@ -46,7 +50,6 @@ import {
   AuthService,
   AutomationService,
   ManualCheckService,
-  ScrapingModeService,
   TagService,
 } from '../../services';
 import { MatTooltip } from "@angular/material/tooltip";
@@ -103,6 +106,7 @@ type AutomatedOutcomeFilter = 'All' | 'Matched' | 'Failed' | 'Pending' | 'No mat
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    PendingProductsComponent,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,
@@ -144,7 +148,6 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   readonly ratingOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
   readonly games$ = new BehaviorSubject<readonly Game[]>([]);
-  readonly scrapingModes$ = new BehaviorSubject<readonly ScrapingMode[]>([]);
   readonly gameUrlsFiltered$ = new BehaviorSubject<readonly GameUrl[]>([]);
 
   selectedGameUrl: GameUrl | null = null;
@@ -218,7 +221,33 @@ export class ManualModeV2 implements OnInit, OnDestroy {
 
 
   readonly gameIdControl = new FormControl<number | null>(null);
-  readonly scrapingModeIdControl = new FormControl<number | null>(ScrapingModeEnum.ManualBatch);
+  readonly savedExclusions = signal(new Set<number>());
+  private readonly refreshExclusions$ = new Subject<number>();
+
+  refreshExclusions(listId: number): void {
+    if (this.gameUrlIdControl.value === listId) {
+      this.refreshExclusions$.next(listId);
+    }
+  }
+
+  restoreProduct(listId: number, productId: number): void {
+    this.manualCheckService.restore(listId, productId).pipe(takeUntil(this.destroy$)).subscribe({
+      next: () => {
+        if (this.gameUrlIdControl.value === listId) {
+          this.savedExclusions.update(ids => {
+            const remaining = new Set(ids);
+            remaining.delete(productId);
+            return remaining;
+          });
+        }
+      },
+      error: () => {
+        this.automatedCheckError = 'Unable to restore this product.';
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
   readonly gameUrlIdControl = new FormControl<number | null>(null);
 
   readonly searchByNameFilterControl = new FormControl<string>('', {
@@ -247,6 +276,8 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   private readonly automatedMatches = new Map<number, ManualCheckProductResult>();
   private readonly automatedProductTraces = new Map<number, ManualCheckProductTrace>();
   private readonly automatedProductErrors = new Map<number, ManualCheckProductError>();
+  readonly skippedThisRun = signal(new Set<number>());
+  readonly skippingProduct = signal<number | null>(null);
   private readonly automatedTargetProductIds = new Set<number>();
   private readonly lastPresetByGameUrl = new Map<number, number>();
   readonly stockUpdatingProductIds = new Set<number>();
@@ -255,7 +286,6 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     private readonly gameService: GameService,
     private readonly gameUrlService: GameUrlService,
     private readonly gameUrlProductService: GameUrlProductService,
-    private readonly scrapingModeService: ScrapingModeService,
     private readonly tagsService: TagService,
     private readonly manualCheckService: ManualCheckService,
     private readonly dialog: MatDialog,
@@ -310,21 +340,24 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.automationService.refreshUsage();
     this.loadGames();
-    this.loadScrapingModes();
     this.loadGameUrls();
     this.loadGameTags();
 
     this.gameIdControl.valueChanges
       .pipe(startWith(this.gameIdControl.value), takeUntil(this.destroy$))
       .subscribe((gameId) => {
-        this.applySourceFilters(gameId, this.scrapingModeIdControl.value);
+        this.applySourceFilters(gameId);
       });
 
-    this.scrapingModeIdControl.valueChanges
-      .pipe(startWith(this.scrapingModeIdControl.value), takeUntil(this.destroy$))
-      .subscribe((scrapingModeId) => {
-        this.applySourceFilters(this.gameIdControl.value, scrapingModeId);
-      });
+    merge(this.gameUrlIdControl.valueChanges, this.refreshExclusions$).pipe(
+      startWith(this.gameUrlIdControl.value),
+      switchMap(id => id === null ? of([]) : this.manualCheckService.exclusions(id).pipe(
+        catchError(() => of([])),
+      )),
+      takeUntil(this.destroy$),
+    ).subscribe(ids => {
+      this.savedExclusions.set(new Set(ids));
+    });
 
     this.gameUrlIdControl.valueChanges
       .pipe(startWith(this.gameUrlIdControl.value), takeUntil(this.destroy$))
@@ -422,7 +455,6 @@ export class ManualModeV2 implements OnInit, OnDestroy {
 
   clearButtonClicked(): void {
     this.gameIdControl.setValue(null);
-    this.scrapingModeIdControl.setValue(ScrapingModeEnum.ManualBatch);
     this.gameUrlIdControl.setValue(null);
 
     this.products = [];
@@ -600,7 +632,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
 
   openAdvancedStock(product: GameUrlProduct): void {
     const data: AdvancedStockDialogData = {
-      gameUrlName: product.gameUrlName || `Game URL #${product.gameUrlId}`,
+      gameUrlName: product.gameUrlName || `Product List #${product.gameUrlId}`,
       productId: product.productId,
       gameUrlId: product.gameUrlId,
       productName: product.productName,
@@ -633,7 +665,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
       gameId,
       gameUrlId: source.id,
       gameName,
-      gameUrlName: source.name ?? `Game URL #${source.id}`,
+      gameUrlName: source.name ?? `Product List #${source.id}`,
       gameUrls: this.gameUrlsAll.filter((x) => x.gameId === gameId),
       preselectedPresetId: this.lastPresetByGameUrl.get(source.id),
       runSelection: productIds,
@@ -672,7 +704,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   automatedCheckHistoryButtonClicked(): void {
     this.dialog.open<ManualCheckHistoryDialogComponent, object, number>(
       ManualCheckHistoryDialogComponent,
-      { data: {}, width: 'min(76rem, 96vw)', maxWidth: '96vw', maxHeight: '92vh' },
+      { data: { isAdmin: this.isAdmin }, width: 'min(76rem, 96vw)', maxWidth: '96vw', maxHeight: '92vh' },
     ).afterClosed().pipe(takeUntil(this.destroy$)).subscribe((runId) => {
       if (runId !== undefined) {
         this.pollAutomatedRun(runId, true);
@@ -821,6 +853,34 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     return trace?.matchEvaluated ? 'No match' : 'Pending';
   }
 
+  skipThisRun(product: GameUrlProduct): void {
+    const run = this.automatedRun;
+    if (!run || !this.automatedRunActive || this.skippingProduct() !== null ||
+        this.getAutomatedProductOutcome(product.productId) !== 'Pending' ||
+        this.skippedThisRun().has(product.productId)) {
+      return;
+    }
+
+    this.skippingProduct.set(product.productId);
+    this.manualCheckService.skip(run.id, false, run.gameUrlId, product.productId, false).pipe(
+      takeUntil(this.automatedRunStop$),
+      takeUntil(this.destroy$),
+      finalize(() => this.skippingProduct.set(null)),
+    ).subscribe({
+      next: () => this.markSkipped(product.productId),
+      error: error => {
+        this.automatedCheckWarning = error.status === 409
+          ? 'This product has already started or finished.'
+          : 'Unable to skip this product. Try again.';
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
+  markSkipped(productId: number): void {
+    this.skippedThisRun.update(ids => new Set(ids).add(productId));
+  }
+
   get selectedProductCount(): number {
     return this.selectedProductIds.size;
   }
@@ -906,7 +966,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
         if (this.selectedGameUrl?.id === gameUrlId) {
           this.productRelationError = this.getRequestError(
             error,
-            'Unable to update the Game URL product.',
+            'Unable to update the Product List product.',
           );
           this.cdr.markForCheck();
         }
@@ -964,7 +1024,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
         if (this.selectedGameUrl?.id === gameUrlId) {
           this.productRelationError = this.getRequestError(
             error,
-            'Unable to remove the selected products from the Game URL.',
+            'Unable to remove the selected products from the Product List.',
           );
           this.cdr.markForCheck();
         }
@@ -1171,7 +1231,12 @@ export class ManualModeV2 implements OnInit, OnDestroy {
       });
   }
 
+  batchExpanded = false;
+
   openSelectedProductsButtonClicked(): void {
+    if (this.selectedVisibleProductCount > 0) {
+      this.manualCheckService.recordOpen('selection');
+    }
     this.openTrustedUrls(
       this.productsFiltered
         .filter((product) => this.selectedProductIds.has(product.productId))
@@ -1180,6 +1245,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   }
 
   startBatchButtonClicked(): void {
+    this.manualCheckService.recordOpen('batch');
     const currentIndex = this.normalizedCurrentIndex();
     const batchSize = this.normalizedBatchSize();
     const toItem = currentIndex + batchSize;
@@ -1421,20 +1487,6 @@ export class ManualModeV2 implements OnInit, OnDestroy {
       });
   }
 
-  private loadScrapingModes(): void {
-    this.scrapingModeService
-      .getAll()
-      .pipe(takeUntil(this.destroy$))
-      .subscribe((scrapingModes) => {
-        this.scrapingModes$.next(
-          [...scrapingModes]
-            .filter((mode) => mode.id !== ScrapingModeEnum.PublicApi)
-            .sort((a, b) => a.id - b.id),
-        );
-        this.cdr.markForCheck();
-      });
-  }
-
   private loadGameUrls(): void {
     this.gameUrlService
       .getAll()
@@ -1442,9 +1494,9 @@ export class ManualModeV2 implements OnInit, OnDestroy {
       .subscribe((urls) => {
         this.gameUrlsAll = urls
           .filter((url) => url.isActive)
-          .filter((url) => url.scrapingModeId !== ScrapingModeEnum.PublicApi);
+          .filter((url) => url.scrapingModeId === ScrapingModeEnum.ManualBatch);
 
-        this.updateSourceOptions(this.gameIdControl.value, this.scrapingModeIdControl.value);
+        this.updateSourceOptions(this.gameIdControl.value);
       });
   }
 
@@ -1454,16 +1506,16 @@ export class ManualModeV2 implements OnInit, OnDestroy {
       .pipe(takeUntil(this.destroy$))
       .subscribe((tags) => {
         this.gameTagsAll = tags.filter((tag) => tag.isActive);
-        this.updateSourceOptions(this.gameIdControl.value, this.scrapingModeIdControl.value);
+        this.updateSourceOptions(this.gameIdControl.value);
       });
   }
 
-  private applySourceFilters(gameId: number | null, scrapingModeId: number | null): void {
+  private applySourceFilters(gameId: number | null): void {
     this.tagsFilter = [];
     this.tagSelectControl.setValue(null, { emitEvent: false });
 
     this.gameUrlIdControl.setValue(null);
-    this.updateSourceOptions(gameId, scrapingModeId);
+    this.updateSourceOptions(gameId);
 
     this.products = [];
     this.productsFiltered = [];
@@ -1474,19 +1526,9 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  private updateSourceOptions(gameId: number | null, scrapingModeId: number | null): void {
+  private updateSourceOptions(gameId: number | null): void {
     const selectedGameUrlId = this.gameUrlIdControl.value;
-    const urls = this.gameUrlsAll.filter((url) => {
-      if (url.gameId !== gameId) {
-        return false;
-      }
-
-      if (url.id !== selectedGameUrlId && scrapingModeId !== null && url.scrapingModeId !== scrapingModeId) {
-        return false;
-      }
-
-      return true;
-    });
+    const urls = this.gameUrlsAll.filter(url => url.gameId === gameId);
     this.gameUrlsFiltered$.next(urls);
     this.selectedGameUrl = urls.find((url) => url.id === selectedGameUrlId) ?? null;
 
@@ -1648,6 +1690,37 @@ export class ManualModeV2 implements OnInit, OnDestroy {
       this.automationService.refreshUsage();
       return;
     }
+    if (productIds?.length) {
+      this.manualCheckService.exclusions(gameUrlId).pipe(takeUntil(this.destroy$)).subscribe({
+        next: excluded => {
+          const omitted = new Set(excluded);
+          const count = productIds.filter(id => omitted.has(id)).length;
+          const checkOnce = count > 0 && window.confirm(
+            `Check ${count} excluded product(s) once? Cancel keeps them excluded and checks the rest.`);
+          const eligible = checkOnce ? productIds : productIds.filter(id => !omitted.has(id));
+          if (eligible.length) {
+            this.submitAutomatedRun(gameUrlId, presetId, presetCombination, bypassCache, eligible, privateTemplate, favoritesOnly, checkOnce);
+          } else {
+            this.automatedCheckWarning = 'All selected products are excluded.';
+            this.cdr.markForCheck();
+          }
+        },
+        error: () => {
+          this.automatedCheckError = 'Could not load exclusions. Try again.';
+          this.cdr.markForCheck();
+        },
+      });
+      return;
+    }
+    this.submitAutomatedRun(gameUrlId, presetId, presetCombination, bypassCache, productIds, privateTemplate, favoritesOnly, false);
+  }
+
+  private submitAutomatedRun(
+    gameUrlId: number, presetId: number | null, presetCombination: ManualCheckPresetCombinationWrite | null,
+    bypassCache: boolean, productIds: number[] | null,
+    privateTemplate: import('../../models').AutomaticQueuePrivateTemplate | null,
+    favoritesOnly: boolean, checkExcludedOnce: boolean,
+  ): void {
     this.discardRemovedProducts();
     this.resetAutomatedCheck();
     if (this.products.length === 0) {
@@ -1656,7 +1729,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     this.automatedRunActive = true;
     this.cdr.markForCheck();
 
-    this.manualCheckService.createRun({ gameUrlId, presetId, presetCombination,
+    this.manualCheckService.createRun({ gameUrlId, presetId, presetCombination, ...(checkExcludedOnce ? { checkExcludedOnce } : {}),
       ...(favoritesOnly ? { favoritesOnly: true } : {}),
       ...(privateTemplate ? { privateTemplate } : {}), bypassCache, productIds })
       .pipe(
@@ -1680,7 +1753,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     this.cdr.markForCheck();
 
     timer(0, 2000).pipe(
-      switchMap(() => this.manualCheckService.getRun(runId)),
+      exhaustMap(() => this.manualCheckService.getRun(runId)),
       concatMap((run, index) => refreshCurrentStock && index === 0
         ? this.gameUrlProductService.existsByGameUrl(run.gameUrlId).pipe(
           map((currentProducts) => ({ run, currentProducts })),
@@ -1706,7 +1779,8 @@ export class ManualModeV2 implements OnInit, OnDestroy {
           }
           this.gameIdControl.setValue(run.gameId, { emitEvent: false });
           this.gameUrlIdControl.setValue(run.gameUrlId, { emitEvent: false });
-          this.updateSourceOptions(run.gameId, this.scrapingModeIdControl.value);
+          this.refreshExclusions(run.gameUrlId);
+          this.updateSourceOptions(run.gameId);
         }
         this.automatedRun = run;
         this.applyAutomatedRun(run, currentProducts);
@@ -1724,8 +1798,10 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     run: ManualCheckRunDetail,
     currentProducts: GameUrlProduct[] | null = null,
   ): void {
-    this.automationService.refreshUsage();
     const isTerminal = this.isTerminalStatus(run);
+    if (isTerminal) {
+      this.automationService.refreshUsage();
+    }
     this.automatedRunActive = !isTerminal;
     this.hasAutomatedCheckResult = isTerminal;
     if (!this.automatedListingLimitDirty || run.status !== 'Paused') {
@@ -1794,17 +1870,18 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     }
 
     if (run.status === 'CompletedWithErrors') {
-      this.automatedCheckWarning = run.errorText
+      this.automatedCheckWarning = (this.isAdmin ? run.errorText : null)
         || `${run.failedProducts} product page(s) failed. Partial matches are shown.`;
     } else if (run.status === 'Failed') {
-      this.automatedCheckError = run.errorText || 'The automated check failed.';
+      this.automatedCheckError = (this.isAdmin ? run.errorText : null) || 'The automated check failed.';
     } else if (run.status === 'Canceled') {
-      this.automatedCheckWarning = run.errorText || 'The automated check was canceled.';
+      this.automatedCheckWarning = (this.isAdmin ? run.errorText : null) || 'The automated check was canceled.';
     }
   }
 
   private resetAutomatedCheck(): void {
     this.automatedRunStop$.next();
+    this.skippedThisRun.set(new Set());
     this.automatedRun = null;
     this.automatedRunId = null;
     this.automatedRunActive = false;
@@ -1857,6 +1934,9 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   }
 
   private getRequestError(error: unknown, fallback: string): string {
+    if (!this.isAdmin) {
+      return fallback;
+    }
     if (error instanceof HttpErrorResponse) {
       return error.error?.detail ?? error.error?.message ?? fallback;
     }

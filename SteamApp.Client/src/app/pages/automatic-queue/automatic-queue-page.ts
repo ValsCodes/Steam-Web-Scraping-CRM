@@ -1,3 +1,6 @@
+import { PendingProductsComponent } from '../manual-mode-v2/pending-products.component';
+import { ManualCheckService } from '../../services/manual-check/manual-check.service';
+import { firstValueFrom } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
@@ -44,7 +47,7 @@ type EditorBlock = AutomaticQueueBlockWrite & Partial<AutomaticQueueBlock>;
   selector: 'steam-automatic-queue-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, DragDropModule, MatButtonModule, MatDialogModule, MatIconModule, MatMenuModule, BetaBadgeComponent],
+  imports: [PendingProductsComponent, CommonModule, FormsModule, DragDropModule, MatButtonModule, MatDialogModule, MatIconModule, MatMenuModule, BetaBadgeComponent],
   templateUrl: './automatic-queue-page.html',
   styleUrl: './automatic-queue-page.scss',
 })
@@ -262,12 +265,34 @@ export class AutomaticQueuePage implements OnInit, OnDestroy {
     this.persist(false);
   }
 
-  run(): void {
+  private readonly checks = inject(ManualCheckService);
+
+  async run(): Promise<void> {
     if (this.automationUnavailable || this.selectedDefinition()?.canRun === false) return;
-    this.persist(true);
+    const selected = this.toWriteModel().blocks.filter(block => block.gameUrlId && block.productIds?.length);
+    if (!selected.length) {
+      this.persist(true);
+      return;
+    }
+    this.busy = true;
+    try {
+      const byList = new Map<number, number[]>();
+      for (const block of selected) {
+        const id = block.gameUrlId!;
+        if (!byList.has(id)) byList.set(id, await firstValueFrom(this.checks.exclusions(id)));
+      }
+      const affected = selected.some(block => block.productIds?.some(id => byList.get(block.gameUrlId!)?.includes(id)));
+      const once = affected && window.confirm('Check explicitly selected exclusions once in this queue? Cancel keeps them excluded.');
+      this.busy = false;
+      this.persist(true, once);
+    } catch {
+      this.busy = false;
+      this.errorMessage = 'Could not load exclusions. Try again.';
+    }
+    this.cdr.markForCheck();
   }
 
-  private persist(runAfterSave: boolean): void {
+  private persist(runAfterSave: boolean, checkExcludedOnce = false): void {
     if (!this.canSave || this.busy) return;
     this.busy = true;
     this.errorMessage = '';
@@ -279,7 +304,7 @@ export class AutomaticQueuePage implements OnInit, OnDestroy {
     const request: Observable<AutomaticQueueDefinition | AutomaticQueueRunAccepted> = runAfterSave
       ? saveRequest.pipe(switchMap((saved) => {
           this.applySavedDefinition(saved);
-          return this.service.startRun(saved.id);
+          return this.service.startRun(saved.id, checkExcludedOnce);
         }))
       : saveRequest;
 

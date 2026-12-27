@@ -86,6 +86,7 @@ export interface ManualCheckPresetCombination extends Omit<ManualCheckPresetComb
 }
 
 export interface ManualCheckRunRequest {
+  checkExcludedOnce?: boolean;
   favoritesOnly?: boolean;
   gameUrlId: number;
   presetId: number | null;
@@ -103,6 +104,7 @@ export interface ManualCheckProgress {
 }
 
 export interface ManualCheckRunSummary {
+  skippedProducts?: number;
   id: number;
   presetId: number | null;
   presetName: string;

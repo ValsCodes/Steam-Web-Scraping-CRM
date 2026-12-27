@@ -14,7 +14,7 @@ public interface IAutomaticQueueDataService
     Task DeleteDefinitionAsync(long id, string userId, CancellationToken cancellationToken);
     Task DeleteGlobalDefinitionAsync(long id, CancellationToken cancellationToken);
     Task<AutomaticQueueDto> CloneDefinitionAsync(long id, string userId, CancellationToken cancellationToken);
-    Task<AutomaticQueueRunDto> StartRunAsync(long id, string userId, CancellationToken cancellationToken);
+    Task<AutomaticQueueRunDto> StartRunAsync(long id, string userId, CancellationToken cancellationToken, bool checkExcludedOnce = false);
     Task<IReadOnlyList<AutomaticQueueRunDto>> GetRunsAsync(string userId, long? queueId, int take, CancellationToken cancellationToken);
     Task<AutomaticQueueRunDto?> GetRunAsync(long id, string userId, CancellationToken cancellationToken);
     Task<AutomaticQueueRunDto> PauseRunAsync(

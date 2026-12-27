@@ -18,6 +18,7 @@ public sealed class ManualCheckSetupDto
     public int? CooldownSeconds { get; set; }
     public bool BypassCache { get; set; }
     public bool FavoritesOnly { get; set; }
+    public List<long>? CheckOnceIds { get; set; }
     public List<long>? RequestedProductIds { get; set; }
     public ManualCheckPresetCombinationDto? PresetCombination { get; set; }
     public List<ManualCheckCriterionDto> Criteria { get; set; } = [];

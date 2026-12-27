@@ -11,6 +11,13 @@ import {
 import { AuthService } from '../auth/auth.service';
 import * as g from '../general-data';
 
+export interface ActivityStatistics {
+  counts: { runs: number; checks: number; failures: number; skipped: number; failedRuns: number } | null;
+  activeSeconds: number;
+  queueRuns: number;
+  features: { day: string; batchOpens: number; selectionOpens: number }[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class AutomationService implements OnDestroy {
   private static readonly tabIdKey = 'steamapp_automation_tab_id';
@@ -63,6 +70,10 @@ export class AutomationService implements OnDestroy {
       catchError(() => EMPTY),
       finalize(() => this.usageLoading.set(false)),
     ).subscribe((usage) => this.usage.set(usage));
+  }
+
+  getStatistics() {
+    return this.http.get<ActivityStatistics>(`${this.baseUrl}/admin/statistics`);
   }
 
   getPolicy() {

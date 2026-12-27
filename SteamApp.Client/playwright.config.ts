@@ -1,26 +1,42 @@
+import { getCACertificates, setDefaultCACertificates } from 'node:tls';
 import { defineConfig, devices } from '@playwright/test';
+
+// The development certificate is trusted by Windows. Node's bundled roots omit it.
+setDefaultCACertificates([...new Set([...getCACertificates('default'), ...getCACertificates('system')])]);
 
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
+  workers: 2,
   forbidOnly: !!process.env['CI'],
   retries: process.env['CI'] ? 2 : 0,
   reporter: process.env['CI'] ? 'github' : 'list',
-  timeout: 30_000,
+  timeout: 45_000,
   use: {
-    baseURL: 'http://127.0.0.1:4300',
-    trace: 'on-first-retry',
+    baseURL: 'https://localhost:4300',
+    headless: true,
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+    serviceWorkers: 'block',
   },
-  webServer: {
-    command: 'npm run ng -- serve --configuration development --host 127.0.0.1 --port 4300 --ssl=false',
-    url: 'http://127.0.0.1:4300',
-    reuseExistingServer: !process.env['CI'],
-    timeout: 120_000,
-  },
-  projects: [
+  webServer: [
     {
-      name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      command: 'dotnet run --project ../SteamApp.Server/SteamApp.WebAPI/SteamApp.WebAPI.csproj --launch-profile https',
+      // A protected GET returns 401 when routing and authorization are ready.
+      url: 'https://localhost:7443/api/manual-checks/runs',
+      reuseExistingServer: !process.env['CI'],
+      timeout: 180_000,
+      stdout: 'ignore',
+      stderr: 'ignore',
     },
+    {
+      command: 'npm start',
+      url: 'https://localhost:4300/login',
+      reuseExistingServer: !process.env['CI'],
+      timeout: 180_000,
+    },
+  ],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
   ],
 });

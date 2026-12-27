@@ -282,7 +282,7 @@ export class WebScraperComponent {
   private requireGameUrlId(): number {
     const id = this.gameUrlIdControl.value;
     if (id === null || id <= 0) {
-      throw new Error('Game URL is required.');
+      throw new Error('Product List is required.');
     }
     return id;
   }
@@ -539,7 +539,7 @@ export class WebScraperComponent {
     const selectedMode = this.selectedMode();
 
     if (selectedUrl === null) {
-      this.statusLabel.set('Select a game URL.');
+      this.statusLabel.set('Select a product list.');
       return;
     }
 

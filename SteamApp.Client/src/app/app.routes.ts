@@ -372,22 +372,22 @@ export const routes: Routes = [
         path: 'game-urls',
         loadComponent: () =>
           import('./pages/game-url/game-urls-view/game-urls-view').then((m) => m.GameUrlsView),
-        title: 'Game URLs',
-        data: { roles: ['Admin'], seo: { title: 'Game URLs', canonicalPath: '/game-urls' } },
+        title: 'Product Lists',
+        data: { roles: ['Admin'], seo: { title: 'Product Lists', canonicalPath: '/game-urls' } },
       },
       {
         path: 'game-urls/create',
         loadComponent: () =>
           import('./pages/game-url/game-url-form/game-url-form').then((m) => m.GameUrlForm),
-        title: 'Create Game URL',
-        data: { roles: ['Admin'], seo: { title: 'Create Game URL', canonicalPath: '/game-urls/create' } },
+        title: 'Create Product List',
+        data: { roles: ['Admin'], seo: { title: 'Create Product List', canonicalPath: '/game-urls/create' } },
       },
       {
         path: 'game-urls/edit/:id',
         loadComponent: () =>
           import('./pages/game-url/game-url-form/game-url-form').then((m) => m.GameUrlForm),
-        title: 'Edit Game URL',
-        data: { roles: ['Admin'], seo: { title: 'Edit Game URL', canonicalPath: '/game-urls/edit' } },
+        title: 'Edit Product List',
+        data: { roles: ['Admin'], seo: { title: 'Edit Product List', canonicalPath: '/game-urls/edit' } },
       },
       {
         path: 'products',

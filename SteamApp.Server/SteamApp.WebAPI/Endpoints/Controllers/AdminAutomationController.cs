@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using SteamApp.Infrastructure.Persistence;
 using SteamApp.Application.Abstractions.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -20,6 +22,29 @@ public sealed class AdminAutomationController(
     IManualCheckDataService manualCheckDataService,
     IAutomaticQueueDataService automaticQueueDataService) : ControllerBase
 {
+    [HttpGet("statistics")]
+    public async Task<IActionResult> Statistics([FromServices] ApplicationDbContext db, CancellationToken cancellationToken)
+    {
+        var now = DateTime.UtcNow;
+        var counts = await db.ManualCheckRuns.GroupBy(x => 1).Select(group => new
+        {
+            Runs = group.Count(),
+            Checks = group.Sum(x => (long)x.CheckedProducts - x.SkippedProducts),
+            Failures = group.Sum(x => (long)x.FailedProducts),
+            Skipped = group.Sum(x => (long)x.SkippedProducts),
+            FailedRuns = group.Count(x => x.Status == SteamApp.Domain.Enums.ManualCheckRunStatusEnum.Failed)
+        }).SingleOrDefaultAsync(cancellationToken);
+        var seconds = await db.AutomationUsageIntervals
+            .SumAsync(x => (long)EF.Functions.DateDiffSecond(x.StartedAtUtc, x.EndedAtUtc ?? now), cancellationToken);
+        return Ok(new
+        {
+            Counts = counts,
+            ActiveSeconds = seconds,
+            QueueRuns = await db.AutomaticQueueRuns.CountAsync(cancellationToken),
+            Features = await db.DailyFeatureCounts.OrderByDescending(x => x.Day).Take(30).ToListAsync(cancellationToken)
+        });
+    }
+
     [HttpGet("automation-policy")]
     public async Task<IActionResult> GetPolicy(CancellationToken cancellationToken) =>
         Ok(await automationAccessService.GetPolicyAsync(cancellationToken));

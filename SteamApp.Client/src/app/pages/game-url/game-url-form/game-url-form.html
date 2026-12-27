@@ -1,7 +1,7 @@
 <form [formGroup]="form" (ngSubmit)="onSubmit()" class="general-form app-form">
   <div class="app-form__header">
     <span class="app-form__eyebrow">Routing</span>
-    <h2 class="app-form__title">{{ isEditMode ? 'Edit Game URL' : 'Create Game URL' }}</h2>
+    <h2 class="app-form__title">{{ isEditMode ? 'Edit Product List' : 'Create Product List' }}</h2>
     <p class="app-form__description">
       Configure the URL, scrape mode, paging details, and related products or pixels for this route.
     </p>
@@ -49,7 +49,7 @@
           {{ isCreatingItemGroup ? 'Creating...' : 'Create group' }}
         </button>
       </div>
-      <small>The new group is saved immediately and selected for this game URL.</small>
+      <small>The new group is saved immediately and selected for this product list.</small>
     </div>
 
     <div class="form-group">
@@ -120,7 +120,7 @@
     @if (isManualMode()) {
       <details class="relation-section product-relation-section" open>
         <summary class="product-relation-summary">
-          <span>Products for this Game URL</span>
+          <span>Products for this Product List</span>
           <span class="product-relation-count">
             {{ selectedProductIds().length }} selected · {{ availableProducts.length }} available
           </span>
@@ -201,7 +201,7 @@
 
     <!-- @if (isPixelMode()) {
       <div class="relation-section">
-        <h3>Pixels for this Game URL</h3>
+        <h3>Pixels for this Product List</h3>
         @if (filteredPixels.length === 0) {
           <p class="relation-empty">No pixels available for this game.</p>
         }
@@ -240,7 +240,7 @@
       <p role="alert">{{ submitError }}</p>
     }
     <button type="submit" [disabled]="form.invalid || isSubmitting || isCreatingItemGroup" [class.busy-cursor]="isSubmitting || isCreatingItemGroup">
-      {{ isSubmitting ? (isEditMode ? 'Saving...' : 'Creating...') : (isEditMode ? 'Save changes' : 'Create game URL') }}
+      {{ isSubmitting ? (isEditMode ? 'Saving...' : 'Creating...') : (isEditMode ? 'Save changes' : 'Create product list') }}
     </button>
 
     <button type="button" class="form-back-button" (click)="cancel()">Back</button>

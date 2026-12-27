@@ -34,6 +34,10 @@ public sealed class ManualCheckRun
 
     public int TotalProducts { get; set; }
 
+    public int ClaimedProducts { get; set; }
+
+    public int SkippedProducts { get; set; }
+
     public int CheckedProducts { get; set; }
 
     public int MatchedProducts { get; set; }

@@ -6,19 +6,19 @@
             control is needed.
         </p>
     </header>
-      
+
     <!-- <div class="mb-4 rounded-md border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-700" role="status">
         {{ automationUsageText }}
     </div> -->
-    
 
-    <div class="grid grid-cols-1 gap-6 xl:grid-cols-[380px_minmax(0,1fr)]">
+
+    <div class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(18rem,21rem)_minmax(0,1fr)]">
         <!-- Left Rail -->
         <aside
             class="flex flex-col gap-4 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:self-start xl:overflow-y-auto">
-            <!-- Control Panel -->
+            <!-- Check setup -->
             <details class="rounded-lg border border-slate-300 bg-white p-4 shadow-sm" open>
-                <summary class="cursor-pointer text-lg font-semibold text-slate-800">Control Panel</summary>
+                <summary class="cursor-pointer text-lg font-semibold text-slate-800">Check setup</summary>
                 <p class="mb-4 mt-1 text-sm text-slate-500">
                     Choose a source, then load or check its products.
                 </p>
@@ -42,11 +42,11 @@
 
                         <div>
                             <label for="manual-mode-game-url-id"
-                                class="mb-1 block text-sm font-medium text-slate-700">Game URL</label>
+                                class="mb-1 block text-sm font-medium text-slate-700">Product List</label>
                             <select id="manual-mode-game-url-id" name="manualModeGameUrlId"
                                 class="w-full rounded border border-slate-300 px-3 py-2"
                                 [formControl]="gameUrlIdControl">
-                                <option [ngValue]="null">Select Game URL</option>
+                                <option [ngValue]="null">Select Product List</option>
                                 @if (automatedRun && gameUrlIdControl.value === automatedRun.gameUrlId && !selectedGameUrl) {
                                 <option [ngValue]="automatedRun.gameUrlId">{{ automatedRun.gameUrlName }}</option>
                                 }
@@ -85,78 +85,6 @@
 
                         <div class="border-t border-slate-200 pt-3">
                             <button (click)="clearButtonClicked()" class="button button-small-danger">
-                                Reset
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </details>
-
-            <!-- Batch Panel -->
-            <details class="rounded-lg border border-slate-300 bg-white p-4 shadow-sm" open>
-                <summary class="cursor-pointer text-lg font-semibold text-slate-800">Batch Panel</summary>
-                <p class="mb-4 mt-1 text-sm text-slate-500">
-                    Set the starting item and batch size, then run the batch.
-                </p>
-
-                <div class="rounded-md border border-slate-200 p-4">
-                    <div class="flex flex-col gap-4">
-                        <div>
-                            <label for="manual-mode-current-item"
-                                class="mb-1 block text-sm font-medium text-slate-700">Current Item</label>
-                            <input id="manual-mode-current-item" name="manualModeCurrentItem"
-                                class="w-full rounded border border-slate-300 px-3 py-2" type="number" min="1" step="1"
-                                [value]="currentIndex" (input)="currentIndex = $any($event.target).valueAsNumber" />
-                        </div>
-
-                        <div>
-                            <label for="manual-mode-batch-size"
-                                class="mb-1 block text-sm font-medium text-slate-700">Batch Size</label>
-                            <input id="manual-mode-batch-size" name="manualModeBatchSize"
-                                class="w-full rounded border border-slate-300 px-3 py-2" type="number" min="1" max="5"
-                                step="1" [value]="batchSize" [disabled]="openInSteamMode"
-                                (input)="batchSize = $any($event.target).valueAsNumber" />
-                        </div>
-
-                        <label for="manual-mode-open-in-steam"
-                            class="inline-flex items-center gap-2 text-sm font-medium text-slate-700">
-                            <input id="manual-mode-open-in-steam" name="manualModeOpenInSteam" type="checkbox"
-                                [checked]="openInSteamMode" (change)="openInSteamMode = $any($event.target).checked" />
-                            <span>Open in Steam</span>
-                        </label>
-
-                        <div>
-                            <span class="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                Batch navigation
-                            </span>
-                            <div class="grid grid-cols-3 gap-2">
-                                <button (click)="runPreviousBatchButtonClicked()"
-                                    class="button button-small-primary !my-0"
-                                    [disabled]="(currentIndex ?? 1) <= 1">
-                                    &larr; Previous
-                                </button>
-
-                                <button (click)="startBatchButtonClicked()"
-                                    class="button button-small-success !my-0">
-                                    Run Batch
-                                </button>
-
-                                <button (click)="runNextBatchButtonClicked()"
-                                    class="button button-small-primary !my-0">
-                                    Next &rarr;
-                                </button>
-                            </div>
-                            <div class="mt-2">
-                                <button type="button" (click)="openSelectedProductsButtonClicked()"
-                                    class="button button-small-info !my-0 w-full"
-                                    [disabled]="selectedVisibleProductCount === 0">
-                                    Open Selected ({{ selectedVisibleProductCount }})
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="border-t border-slate-200 pt-3">
-                            <button (click)="clearBatchButtonClicked()" class="button button-small-danger">
                                 Reset
                             </button>
                         </div>
@@ -262,10 +190,15 @@
                         }
                     </div>
                 </div>
-                <div class="mt-3 overflow-x-auto">
-                    <p class="flex min-w-max items-center gap-2 whitespace-nowrap text-sm text-slate-600">
+                @if (automatedRunActive) {
+                    <steam-pending-products [runId]="automatedRun.id" [progress]="automatedRun.checkedProducts"
+                        [activeListId]="automatedRun.gameUrlId" [temporarySkip]="skippedThisRun()" (skipped)="markSkipped($event)"
+                        (exclusionsChanged)="refreshExclusions($event)" />
+                }
+                <div class="mt-3">
+                    <p class="flex flex-wrap items-center gap-2 text-sm text-slate-600">
                         <span>
-                            Checked {{ automatedRun.checkedProducts }} / {{ automatedRun.totalProducts }} ·
+                            Checked {{ automatedRun.checkedProducts - (automatedRun.skippedProducts ?? 0) }} / {{ automatedRun.totalProducts }} · Skipped {{ automatedRun.skippedProducts ?? 0 }} ·
                             Matched {{ automatedRun.matchedProducts }} ·
                             Failed {{ automatedRun.failedProducts }}
                         </span>
@@ -354,13 +287,13 @@
                         <div class="rounded border border-red-200 bg-white p-2">
                             <div class="flex flex-wrap items-center justify-between gap-2">
                                 <strong>{{ failure.productName || ('Product #' + failure.productId) }}</strong>
-                                @if (failure.httpStatusCode) {
+                                @if (isAdmin && failure.httpStatusCode) {
                                 <span class="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">
                                     HTTP {{ failure.httpStatusCode }}
                                 </span>
                                 }
                             </div>
-                            <p class="mt-1">{{ failure.error }}</p>
+                            <p class="mt-1">{{ isAdmin ? failure.error : 'This product could not be checked.' }}</p>
                         </div>
                         }
                     </div>
@@ -375,10 +308,84 @@
             </details>
             }
 
-            <!-- Filters / Actions -->
+            <ng-template #batchToolbar>
+                <div class="batch-toolbar">
+                    @if (products.length > 0) {
+                        <button type="button" (click)="openSelectedProductsButtonClicked()"
+                            class="button button-small-info !m-0" [disabled]="selectedVisibleProductCount === 0">
+                            Open selected ({{ selectedVisibleProductCount }})
+                        </button>
+                    }
+                    <button type="button" class="button button-small-primary !m-0"
+                        aria-controls="batch-controls" [attr.aria-expanded]="batchExpanded"
+                        (click)="batchExpanded = !batchExpanded">Batch {{ batchExpanded ? '▴' : '▾' }}</button>
+                </div>
+            </ng-template>
+
+            <ng-template #batchControls>
+                <div id="batch-controls" [hidden]="!batchExpanded">
+                    <div class="batch-controls">
+                        <div>
+                            <label for="manual-mode-current-item"
+                                class="mb-1 block text-sm font-medium text-slate-700">Start</label>
+                            <input id="manual-mode-current-item" name="manualModeCurrentItem"
+                                class="w-full rounded border border-slate-300 px-3 py-2" type="number" min="1" step="1"
+                                [value]="currentIndex" (input)="currentIndex = $any($event.target).valueAsNumber" />
+                        </div>
+
+                        <div>
+                            <label for="manual-mode-batch-size"
+                                class="mb-1 block text-sm font-medium text-slate-700">Size</label>
+                            <input id="manual-mode-batch-size" name="manualModeBatchSize"
+                                class="w-full rounded border border-slate-300 px-3 py-2" type="number" min="1" max="5"
+                                step="1" [value]="batchSize" [disabled]="openInSteamMode"
+                                (input)="batchSize = $any($event.target).valueAsNumber" />
+                        </div>
+
+                        <label for="manual-mode-open-in-steam"
+                            class="inline-flex items-center gap-2 text-sm font-medium text-slate-700">
+                            <input id="manual-mode-open-in-steam" name="manualModeOpenInSteam" type="checkbox"
+                                [checked]="openInSteamMode" (change)="openInSteamMode = $any($event.target).checked" />
+                            <span>Open in Steam</span>
+                        </label>
+
+                        <div>
+                            <span class="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                Navigation
+                            </span>
+                            <div class="grid grid-cols-3 gap-2">
+                                <button (click)="runPreviousBatchButtonClicked()"
+                                    class="button button-small-primary !my-0"
+                                    [disabled]="(currentIndex ?? 1) <= 1">
+                                    &larr; Previous
+                                </button>
+
+                                <button (click)="startBatchButtonClicked()"
+                                    class="button button-small-success !my-0">
+                                    Open batch
+                                </button>
+
+                                <button (click)="runNextBatchButtonClicked()"
+                                    class="button button-small-primary !my-0">
+                                    Next &rarr;
+                                </button>
+                            </div>
+
+                        </div>
+
+                        <div>
+                            <button (click)="clearBatchButtonClicked()" class="button button-small-danger">
+                                Reset batch
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </ng-template>
+
+            <!-- Filters and actions -->
             @if (products.length > 0) {
             <details class="rounded-lg border border-slate-300 bg-white p-4 shadow-sm" open>
-                <summary class="cursor-pointer text-lg font-semibold text-slate-800">Filters / Actions</summary>
+                <summary class="cursor-pointer text-lg font-semibold text-slate-800">Filters and actions</summary>
                 <div class="mt-4 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
                     <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6 flex-1">
                         <div>
@@ -496,6 +503,7 @@
                         </p>
                     </div>
                     <div class="flex flex-wrap items-center gap-3">
+                        <ng-container *ngTemplateOutlet="batchToolbar" />
                         <label class="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
                             <input type="checkbox" [checked]="areAllFilteredProductsSelected"
                                 [indeterminate]="areSomeFilteredProductsSelected"
@@ -526,12 +534,13 @@
                         <button type="button" class="button button-small-danger"
                             [disabled]="productRelationUpdatingIds.size > 0"
                             (click)="removeSelectedProductsFromGameUrl()">
-                            {{ productRelationUpdatingIds.size > 0 ? 'Removing...' : 'Remove from Game URL (' + selectedProductCount + ')' }}
+                            {{ productRelationUpdatingIds.size > 0 ? 'Removing...' : 'Remove from Product List (' + selectedProductCount + ')' }}
                         </button>
                         }
                     </div>
                 </div>
 
+                <ng-container *ngTemplateOutlet="batchControls" />
                 <div class="p-4">
                     @if (ratingError) {
                     <p role="alert" class="mb-3 text-sm text-red-800">{{ ratingError }}</p>
@@ -561,7 +570,7 @@
                             [class.product-range-preview]="productPreviewIds.has(product.productId)"
                             [class.border-red-300]="isProductRemoved(product.productId)"
                             [class.bg-red-50]="isProductRemoved(product.productId)"
-                            class="relative flex min-h-[7rem] flex-col rounded-lg border border-slate-200 bg-slate-50 p-3 transition hover:border-slate-300 hover:bg-white">
+                            class="relative flex flex-col rounded-lg border border-slate-200 bg-slate-50 p-3 transition hover:border-slate-300 hover:bg-white">
                             <div class="mb-2 flex items-center justify-between gap-2">
                                 <label
                                     class="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-600">
@@ -584,42 +593,79 @@
                                 </button>
                                 <mat-menu #productAutomatedActionsMenu="matMenu" xPosition="before"
                                     panelClass="table-actions-menu">
-                                    @if (isAdmin) {
-                                        <button type="button" mat-menu-item
-                                            [disabled]="isProductRemoved(product.productId) || isProductRelationUpdating(product.productId)"
-                                            (click)="openProductEditor(product)">
-                                            Edit product
+                                    <ng-template matMenuContent>
+                                        @if (automatedRunActive && getAutomatedProductOutcome(product.productId) === 'Pending' && !skippedThisRun().has(product.productId)) {
+                                            <button type="button" mat-menu-item [disabled]="skippingProduct() !== null"
+                                                (click)="skipThisRun(product)">
+                                                Skip this run
+                                            </button>
+                                        }
+                                        <button type="button" mat-menu-item [matMenuTriggerFor]="ratingsMenu"
+                                            [disabled]="savingRatingId !== null || !product.isActive || isProductRemoved(product.productId)">
+                                            Your rating {{ product.myScore == null ? '' : product.myScore + '/10' }}
                                         </button>
-                                    }
-                                    <button type="button" mat-menu-item
-                                        [disabled]="automatedRunActive || automationUnavailable || isProductRemoved(product.productId)"
-                                        (click)="automatedCheckProduct(product)">
-                                        Automated check
-                                    </button>
-                                    @if (getAutomatedSteamApiResult(product.productId)) {
-                                    <button type="button" mat-menu-item
-                                        (click)="openAutomatedSteamApiResult(product.productId)">
-                                        View Steam API result
-                                    </button>
-                                    }
-                                    <button type="button" mat-menu-item
-                                        [disabled]="!product.isActive || isStockUpdating(product.productId) || isProductRemoved(product.productId)"
-                                        (click)="openAdvancedStock(product)">
-                                        My Inventory
-                                    </button>
-                                    @if (isAdmin) {
+                                        @if (isAdmin) {
+                                            <button type="button" mat-menu-item
+                                                [disabled]="isProductRemoved(product.productId) || isProductRelationUpdating(product.productId)"
+                                                (click)="openProductEditor(product)">
+                                                Edit product
+                                            </button>
+                                        }
                                         <button type="button" mat-menu-item
-                                            [disabled]="isProductRelationUpdating(product.productId) || selectedGameUrl?.id !== product.gameUrlId"
-                                            (click)="toggleGameUrlProduct(product)">
-                                            @if (isProductRelationUpdating(product.productId)) {
-                                            Saving...
-                                            } @else if (isProductRemoved(product.productId)) {
-                                            Re-add to Game URL
+                                            [disabled]="automatedRunActive || automationUnavailable || isProductRemoved(product.productId)"
+                                            (click)="automatedCheckProduct(product)">
+                                            Automated check
+                                        </button>
+                                        @if (savedExclusions().has(product.productId)) {
+                                            <button type="button" mat-menu-item
+                                                (click)="restoreProduct(product.gameUrlId, product.productId)">
+                                                Restore for future checks
+                                            </button>
+                                        }
+                                        @if (getAutomatedSteamApiResult(product.productId)) {
+                                        <button type="button" mat-menu-item
+                                            (click)="openAutomatedSteamApiResult(product.productId)">
+                                            View Steam API result
+                                        </button>
+                                        }
+                                        <button type="button" mat-menu-item
+                                            [disabled]="!product.isActive || isStockUpdating(product.productId) || isProductRemoved(product.productId)"
+                                            (click)="openAdvancedStock(product)">
+                                            My Inventory
+                                        </button>
+                                        @if (isAdmin) {
+                                            <button type="button" mat-menu-item
+                                                [disabled]="isProductRelationUpdating(product.productId) || selectedGameUrl?.id !== product.gameUrlId"
+                                                (click)="toggleGameUrlProduct(product)">
+                                                @if (isProductRelationUpdating(product.productId)) {
+                                                Saving...
+                                                } @else if (isProductRemoved(product.productId)) {
+                                                Re-add to Product List
+                                                } @else {
+                                                Remove from Product List
+                                                }
+                                            </button>
+                                        }
+                                    </ng-template>
+                                </mat-menu>
+                                <mat-menu #ratingsMenu="matMenu">
+                                    <ng-template matMenuContent>
+                                        <div class="px-4 py-2 text-xs text-slate-600">
+                                            @if (product.communityAverage != null) {
+                                            <span>Community {{ product.communityAverage | number:'1.0-2' }}/10
+                                                ({{ product.voteCount }} {{ product.voteCount === 1 ? 'vote' : 'votes' }})</span>
                                             } @else {
-                                            Remove from Game URL
+                                            <span>No ratings yet</span>
                                             }
-                                        </button>
-                                    }
+                                        </div>
+                                        @for (rating of ratingOptions; track rating) {
+                                            <button type="button" mat-menu-item role="menuitemradio"
+                                                [attr.aria-checked]="product.myScore === rating"
+                                                (click)="saveRating(product, rating)">
+                                                {{ rating }}/10 @if (product.myScore === rating) { (yours) }
+                                            </button>
+                                        }
+                                    </ng-template>
                                 </mat-menu>
                             </div>
 
@@ -633,31 +679,11 @@
 
                                 @if (isProductRemoved(product.productId)) {
                                 <span class="mt-2 text-xs font-semibold text-red-700">
-                                    Removed from this Game URL — available to re-add until the next check
+                                    Removed from this Product List — available to re-add until the next check
                                 </span>
                                 }
 
                             </a>
-
-                            <div class="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-700">
-                                @if (product.communityAverage != null) {
-                                <span>Community {{ product.communityAverage | number:'1.0-2' }}/10
-                                    ({{ product.voteCount }} {{ product.voteCount === 1 ? 'vote' : 'votes' }})</span>
-                                } @else {
-                                <span>Unrated</span>
-                                }
-                                <label>Your rating
-                                    <select #score class="rounded border border-slate-300 bg-white p-1"
-                                        [attr.aria-label]="'Your rating for ' + product.productName"
-                                        [disabled]="savingRatingId !== null || !product.isActive || isProductRemoved(product.productId)"
-                                        (change)="saveRating(product, +score.value); score.value = product.myScore?.toString() ?? ''">
-                                        <option value="" disabled [selected]="product.myScore == null">Rate</option>
-                                        @for (rating of ratingOptions; track rating) {
-                                        <option [value]="rating" [selected]="product.myScore === rating">{{ rating }}</option>
-                                        }
-                                    </select>
-                                </label>
-                            </div>
 
                             @if (getAutomatedProductOutcome(product.productId); as outcome) {
                             <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold">
@@ -665,14 +691,14 @@
                                     [class.text-emerald-700]="outcome === 'Matched'"
                                     [class.text-amber-700]="outcome === 'Pending'"
                                     [class.text-red-700]="outcome === 'No match' || outcome === 'Failed'">
-                                    {{ outcome }}
+                                    {{ skippedThisRun().has(product.productId) ? 'Skipped this run' : outcome }}
                                 </span>
                             </div>
                             }
 
                             @if (getAutomatedProductError(product.productId); as failure) {
                             <span class="mt-1 line-clamp-2 text-xs text-red-700">
-                                {{ failure.error }}
+                                {{ isAdmin ? failure.error : 'This product could not be checked.' }}
                             </span>
                             } @else if (canInspectAutomatedListings(product.productId)) {
                             <button mat-stroked-button type="button" class="mt-2"
@@ -716,6 +742,15 @@
                 </div>
             </section>
             } @else if (hasAutomatedCheckResult) {
+            @if (products.length === 0) {
+                <section class="rounded-lg border border-slate-300 bg-white p-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <h2 class="text-lg font-semibold">Products</h2>
+                        <ng-container *ngTemplateOutlet="batchToolbar" />
+                    </div>
+                    <ng-container *ngTemplateOutlet="batchControls" />
+                </section>
+            }
             <section class="rounded-lg border border-slate-300 bg-white p-8 shadow-sm">
                 <div class="flex min-h-[320px] flex-col items-center justify-center text-center">
                     @if (automatedRun?.status === 'Failed') {
@@ -739,11 +774,20 @@
                 </div>
             </section>
             } @else {
+            @if (products.length === 0) {
+                <section class="rounded-lg border border-slate-300 bg-white p-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <h2 class="text-lg font-semibold">Products</h2>
+                        <ng-container *ngTemplateOutlet="batchToolbar" />
+                    </div>
+                    <ng-container *ngTemplateOutlet="batchControls" />
+                </section>
+            }
             <section class="rounded-lg border border-slate-300 bg-white p-8 shadow-sm">
                 <div class="flex min-h-[320px] flex-col items-center justify-center text-center">
                     <h2 class="text-lg font-semibold text-slate-800">No Products Loaded</h2>
                     <p class="mt-2 max-w-md text-sm text-slate-500">
-                        Select a game and game URL, then load products to start filtering and batching.
+                        Select a game and product list, then load products to start filtering and batching.
                     </p>
                 </div>
             </section>

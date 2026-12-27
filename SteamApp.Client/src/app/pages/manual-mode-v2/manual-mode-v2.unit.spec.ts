@@ -52,6 +52,9 @@ describe('ManualModeV2 external link disclosure', () => {
     gameUrlProductService.setFavorites.and.returnValue(of(void 0));
     gameUrls = new Subject<GameUrl[]>();
     manualCheckService = jasmine.createSpyObj<ManualCheckService>('ManualCheckService', [
+      'skip',
+      'exclusions',
+      'recordOpen',
       'createRun',
       'getRun',
       'cancelRun',
@@ -59,13 +62,13 @@ describe('ManualModeV2 external link disclosure', () => {
       'continueRun',
       'updateListingLimit',
     ]);
+    manualCheckService.exclusions.and.returnValue(of([]));
     dialog = { open: jasmine.createSpy('open') };
 
     component = new ManualModeV2(
       emptyService as never,
       { getAll: () => gameUrls } as never,
       gameUrlProductService,
-      emptyService as never,
       emptyService as never,
       manualCheckService,
       dialog as never,
@@ -77,6 +80,24 @@ describe('ManualModeV2 external link disclosure', () => {
       } as never,
       { getCurrentUser: () => ({ isAdmin }) } as never,
     );
+  });
+
+  it('skips a pending product once without saving an exclusion', () => {
+    const run = runDetail('Running', 0, 0);
+    component.automatedRun = run;
+    component.automatedRunActive = true;
+    const product = { productId: 42, gameUrlId: run.gameUrlId } as GameUrlProduct;
+    spyOn(component, 'getAutomatedProductOutcome').and.returnValue('Pending');
+    manualCheckService.skip.and.returnValue(of(void 0));
+
+    component.skipThisRun(product);
+    component.skipThisRun(product);
+
+    expect(manualCheckService.skip).toHaveBeenCalledOnceWith(run.id, false, run.gameUrlId, 42, false);
+    expect(component.skippedThisRun().has(42)).toBeTrue();
+    expect(component.savedExclusions().size).toBe(0);
+    component.clearButtonClicked();
+    expect(component.skippedThisRun().size).toBe(0);
   });
 
   it('includes unrated products by default and uses the exact minimum community average after voting', () => {
@@ -419,6 +440,39 @@ describe('ManualModeV2 external link disclosure', () => {
     component.ngOnDestroy();
   }));
 
+  it('refreshes the product menu when a pending exclusion changes on the selected list', () => {
+    component.ngOnInit();
+    component.gameUrlIdControl.setValue(2);
+    manualCheckService.exclusions.and.returnValue(of([3]));
+
+    component.refreshExclusions(2);
+    expect(component.savedExclusions().has(3)).toBeTrue();
+
+    manualCheckService.exclusions.and.returnValue(of([]));
+    component.refreshExclusions(1);
+    expect(component.savedExclusions().has(3)).toBeTrue();
+    component.refreshExclusions(2);
+    expect(component.savedExclusions().has(3)).toBeFalse();
+    component.ngOnDestroy();
+  });
+
+  it('lets a slow progress request finish before polling again', fakeAsync(() => {
+    const response = new Subject<ManualCheckRunDetail>();
+    const run = runDetail('Running', 0, 0);
+    dialog.open.and.returnValue({ afterClosed: () => of(run.id) });
+    manualCheckService.getRun.and.returnValue(response);
+
+    component.automatedCheckHistoryButtonClicked();
+    tick(4100);
+    expect(manualCheckService.getRun).toHaveBeenCalledTimes(1);
+    response.next(run);
+    response.complete();
+    expect(component.automatedRun?.id).toBe(run.id);
+    tick(1900);
+    expect(manualCheckService.getRun).toHaveBeenCalledTimes(2);
+    component.ngOnDestroy();
+  }));
+
   it('selects the game and source from history and keeps the run when source options arrive', fakeAsync(() => {
     component.ngOnInit();
     const completed = runDetail('Succeeded', 1, 0);
@@ -427,11 +481,12 @@ describe('ManualModeV2 external link disclosure', () => {
       gameId: completed.gameId,
       name: 'Market',
       isActive: true,
-      scrapingModeId: ScrapingModeEnum.Batch,
+      scrapingModeId: ScrapingModeEnum.ManualBatch,
       itemGroupId: null,
     } as GameUrl;
     component.gameIdControl.setValue(10);
     component.gameUrlIdControl.setValue(20);
+    manualCheckService.exclusions.and.returnValue(of([99]));
     component.products = [{ productId: 99, gameUrlId: 20 }] as GameUrlProduct[];
     dialog.open.and.returnValue({ afterClosed: () => of(completed.id) });
     manualCheckService.getRun.and.returnValue(of(completed));
@@ -441,6 +496,7 @@ describe('ManualModeV2 external link disclosure', () => {
 
     expect(component.gameIdControl.value).toBe(completed.gameId);
     expect(component.gameUrlIdControl.value).toBe(completed.gameUrlId);
+    expect(component.savedExclusions().has(99)).toBeTrue();
     expect(component.historicalGameOption?.gameName).toBe(completed.gameName);
     expect(component.selectedGameUrl).toBeNull();
     expect(component.productsFiltered).toEqual([]);
@@ -883,7 +939,7 @@ describe('ManualModeV2 external link disclosure', () => {
     expect(component.isProductRemoved(6)).toBeFalse();
   });
 
-  it('removes all selected products from the Game URL in one bulk request', () => {
+  it('removes all selected products from the Product List in one bulk request', () => {
     const products = [
       { productId: 6, gameUrlId: 2, productName: 'Second', isActive: true },
       { productId: 7, gameUrlId: 2, productName: 'Third', isActive: true },
@@ -1135,7 +1191,7 @@ describe('ManualModeV2 external link disclosure', () => {
         data: {
           productId: 6,
           gameUrlId: 2,
-          gameUrlName: 'Game URL #2',
+          gameUrlName: 'Product List #2',
           productName: 'Second',
           currentStock: 4,
         },

@@ -17,7 +17,7 @@ export { FeedbackSendPage } from './feedback/feedback-send-page/feedback-send-pa
 export { GamesView } from './game/games-view/games-view';
 export { GameForm } from './game/game-form/game-form';
 
-// Game URLs
+// Product Lists
 export { GameUrlsView } from './game-url/game-urls-view/game-urls-view';
 export { GameUrlForm } from './game-url/game-url-form/game-url-form';
 

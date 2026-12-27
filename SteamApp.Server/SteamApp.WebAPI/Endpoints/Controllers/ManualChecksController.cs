@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using SteamApp.Infrastructure.Persistence;
 using SteamApp.Application.Abstractions.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -22,6 +24,72 @@ public sealed class ManualChecksController(
     ILogger<ManualChecksController> logger,
     IAutomationAccessService? automationAccessService = null) : ControllerBase
 {
+    [HttpPost("opens/{feature}")]
+    public async Task<IActionResult> RecordOpen(
+        string feature, [FromServices] ApplicationDbContext db, CancellationToken cancellationToken)
+    {
+        if (feature is not ("batch" or "selection"))
+        {
+            return BadRequest();
+        }
+        var day = DateOnly.FromDateTime(DateTime.UtcNow);
+        var batch = feature == "batch" ? 1 : 0;
+        var selection = 1 - batch;
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE [DailyFeatureCounts] WITH (UPDLOCK, SERIALIZABLE)
+            SET [BatchOpens] = [BatchOpens] + {batch}, [SelectionOpens] = [SelectionOpens] + {selection}
+            WHERE [Day] = {day};
+            IF @@ROWCOUNT = 0
+                INSERT INTO [DailyFeatureCounts] ([Day], [BatchOpens], [SelectionOpens]) VALUES ({day}, {batch}, {selection});
+            """, cancellationToken);
+        return NoContent();
+    }
+
+    [HttpGet("pending/{id:long}")]
+    public async Task<IActionResult> Pending(long id, bool isQueue, CancellationToken cancellationToken)
+    {
+        if (User.GetUserId() is not { } userId || (isQueue && !User.IsInRole(SecurityPolicies.AdminRole)))
+        {
+            return Forbid();
+        }
+        return Ok(await dataService.PendingAsync(userId, id, isQueue, cancellationToken));
+    }
+
+    [HttpPost("pending/{id:long}/{listId:long}/{productId:long}")]
+    public async Task<IActionResult> Skip(long id, long listId, long productId, bool isQueue, bool persistent, CancellationToken cancellationToken)
+    {
+        if (User.GetUserId() is not { } userId || (isQueue && !User.IsInRole(SecurityPolicies.AdminRole)))
+        {
+            return Forbid();
+        }
+        if (!await dataService.SkipAsync(userId, id, isQueue, listId, productId, persistent, cancellationToken))
+        {
+            return Conflict("This product is no longer pending.");
+        }
+        return NoContent();
+    }
+
+    [HttpGet("exclusions/{listId:long}")]
+    public async Task<IActionResult> Exclusions(long listId, CancellationToken cancellationToken)
+    {
+        if (User.GetUserId() is not { } userId)
+        {
+            return Unauthorized();
+        }
+        return Ok(await dataService.ExclusionsAsync(userId, listId, cancellationToken));
+    }
+
+    [HttpDelete("exclusions/{listId:long}/{productId:long}")]
+    public async Task<IActionResult> Restore(long listId, long productId, CancellationToken cancellationToken)
+    {
+        if (User.GetUserId() is not { } userId)
+        {
+            return Unauthorized();
+        }
+        await dataService.RestoreAsync(userId, listId, productId, cancellationToken);
+        return NoContent();
+    }
+
     [HttpGet("listing-url")]
     [EnableRateLimiting(SecurityPolicies.ExpensiveApiRateLimit)]
     public async Task<IActionResult> ResolveListingUrl(
@@ -77,7 +145,7 @@ public sealed class ManualChecksController(
             return Problem(
                 statusCode: exception.StatusCode,
                 title: "Manual check request failed",
-                detail: exception.Message);
+                detail: User.IsInRole(SecurityPolicies.AdminRole) ? exception.Message : "The manual check request could not be completed.");
         }
     }
 
@@ -101,7 +169,7 @@ public sealed class ManualChecksController(
             return Problem(
                 statusCode: exception.StatusCode,
                 title: "Manual check request failed",
-                detail: exception.Message);
+                detail: User.IsInRole(SecurityPolicies.AdminRole) ? exception.Message : "The manual check request could not be completed.");
         }
     }
 
@@ -126,7 +194,7 @@ public sealed class ManualChecksController(
             return Problem(
                 statusCode: exception.StatusCode,
                 title: "Manual check request failed",
-                detail: exception.Message);
+                detail: User.IsInRole(SecurityPolicies.AdminRole) ? exception.Message : "The manual check request could not be completed.");
         }
     }
 
@@ -150,7 +218,7 @@ public sealed class ManualChecksController(
             return Problem(
                 statusCode: exception.StatusCode,
                 title: "Manual check request failed",
-                detail: exception.Message);
+                detail: User.IsInRole(SecurityPolicies.AdminRole) ? exception.Message : "The manual check request could not be completed.");
         }
     }
 
@@ -167,7 +235,7 @@ public sealed class ManualChecksController(
         }
         catch (ManualCheckRequestException exception)
         {
-            return Problem(statusCode: exception.StatusCode, title: "Manual check request failed", detail: exception.Message);
+            return Problem(statusCode: exception.StatusCode, title: "Manual check request failed", detail: User.IsInRole(SecurityPolicies.AdminRole) ? exception.Message : "The manual check request could not be completed.");
         }
     }
 
@@ -196,7 +264,7 @@ public sealed class ManualChecksController(
         }
         catch (ManualCheckRequestException exception)
         {
-            return Problem(statusCode: exception.StatusCode, title: "Unable to save combination", detail: exception.Message);
+            return Problem(statusCode: exception.StatusCode, title: "Unable to save combination", detail: User.IsInRole(SecurityPolicies.AdminRole) ? exception.Message : "The manual check request could not be completed.");
         }
     }
 
@@ -220,7 +288,7 @@ public sealed class ManualChecksController(
                 return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Choose existing presets without overrides.");
             }
             ManualCheckRunSummaryDto run;
-            if (input.FavoritesOnly || input.PrivateTemplate is not null)
+            if (input.FavoritesOnly || input.PrivateTemplate is not null || input.CheckExcludedOnce)
             {
                 if (input.FavoritesOnly && input.ProductIds is not null)
                 {
@@ -233,6 +301,10 @@ public sealed class ManualChecksController(
                     userId, input.GameUrlId, input.PresetId, input.PresetCombination,
                     input.PrivateTemplate, input.BypassCache, ids, cancellationToken);
                 setup.FavoritesOnly = input.FavoritesOnly;
+                if (input.CheckExcludedOnce && input.ProductIds is { Count: > 0 })
+                {
+                    setup.CheckOnceIds = input.ProductIds;
+                }
                 run = await dataService.CreateRunFromSetupAsync(setup, cancellationToken);
             }
             else
@@ -258,7 +330,7 @@ public sealed class ManualChecksController(
             return Problem(
                 statusCode: exception.StatusCode,
                 title: "Manual check request failed",
-                detail: exception.Message);
+                detail: User.IsInRole(SecurityPolicies.AdminRole) ? exception.Message : "The manual check request could not be completed.");
         }
         catch (AutomationAccessException exception)
         {
@@ -289,7 +361,7 @@ public sealed class ManualChecksController(
             return Problem(
                 statusCode: exception.StatusCode,
                 title: "Manual check request failed",
-                detail: exception.Message);
+                detail: User.IsInRole(SecurityPolicies.AdminRole) ? exception.Message : "The manual check request could not be completed.");
         }
     }
 
@@ -333,7 +405,7 @@ public sealed class ManualChecksController(
             return Problem(
                 statusCode: exception.StatusCode,
                 title: "Manual check request failed",
-                detail: exception.Message);
+                detail: User.IsInRole(SecurityPolicies.AdminRole) ? exception.Message : "The manual check request could not be completed.");
         }
     }
 
@@ -360,7 +432,7 @@ public sealed class ManualChecksController(
             return Problem(
                 statusCode: exception.StatusCode,
                 title: "Manual check request failed",
-                detail: exception.Message);
+                detail: User.IsInRole(SecurityPolicies.AdminRole) ? exception.Message : "The manual check request could not be completed.");
         }
     }
 
@@ -387,7 +459,7 @@ public sealed class ManualChecksController(
             return Problem(
                 statusCode: exception.StatusCode,
                 title: "Manual check request failed",
-                detail: exception.Message);
+                detail: User.IsInRole(SecurityPolicies.AdminRole) ? exception.Message : "The manual check request could not be completed.");
         }
         catch (AutomationAccessException exception)
         {
@@ -429,7 +501,7 @@ public sealed class ManualChecksController(
             return Problem(
                 statusCode: exception.StatusCode,
                 title: "Manual check request failed",
-                detail: exception.Message);
+                detail: User.IsInRole(SecurityPolicies.AdminRole) ? exception.Message : "The manual check request could not be completed.");
         }
         catch (AutomationAccessException exception)
         {
@@ -455,7 +527,7 @@ public sealed class ManualChecksController(
             return Problem(
                 statusCode: exception.StatusCode,
                 title: "Manual check request failed",
-                detail: exception.Message);
+                detail: User.IsInRole(SecurityPolicies.AdminRole) ? exception.Message : "The manual check request could not be completed.");
         }
     }
 
@@ -483,7 +555,7 @@ public sealed class ManualChecksController(
             return Problem(
                 statusCode: exception.StatusCode,
                 title: "Manual check request failed",
-                detail: exception.Message);
+                detail: User.IsInRole(SecurityPolicies.AdminRole) ? exception.Message : "The manual check request could not be completed.");
         }
         catch (AutomationAccessException exception)
         {
@@ -528,6 +600,10 @@ public sealed class ManualChecksController(
         }
 
         run.CorrelationId = string.Empty;
+        if (run.ErrorText is not null)
+        {
+            run.ErrorText = "The check stopped before completion.";
+        }
         if (run.Status is SteamApp.Contracts.Enums.ManualCheckRunStatusEnum.Failed or
             SteamApp.Contracts.Enums.ManualCheckRunStatusEnum.CompletedWithErrors)
         {

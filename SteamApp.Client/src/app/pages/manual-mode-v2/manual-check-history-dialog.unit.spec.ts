@@ -117,7 +117,17 @@ describe('ManualCheckHistoryDialogComponent', () => {
     expect(component.pageNumber()).toBe(1);
   });
 
-  it('shows failure, correlation, and duration in the history table without inline details', () => {
+  it('hides diagnostic details from members even when the response contains them', () => {
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('The check could not be completed.');
+    expect(text).not.toContain('All 2 product checks failed');
+    expect(text).not.toContain('trace-42');
+  });
+
+  it('shows failure, correlation, and duration to administrators', () => {
+    Object.assign(component.data, { isAdmin: true });
+    fixture.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
     const text = fixture.nativeElement.textContent;
 
     expect(text).toContain('All 2 product checks failed');

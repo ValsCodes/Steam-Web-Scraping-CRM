@@ -22,7 +22,7 @@ using SteamApp.Infrastructure.Observability;
 
 namespace SteamApp.Infrastructure.Persistence.Repositories;
 
-public sealed class ManualCheckDataService(
+public sealed partial class ManualCheckDataService(
     IDbContextFactory<ApplicationDbContext> dbContextFactory,
     TimeProvider timeProvider) : IManualCheckDataService
 {
@@ -352,7 +352,7 @@ public sealed class ManualCheckDataService(
         {
             throw RequestError(
                 StatusCodes.Status400BadRequest,
-                "Every assigned Game URL must belong to the preset's game and owner and use Manual Batch mode.");
+                "Every assigned Product List must belong to the preset's game and owner and use Manual Batch mode.");
         }
     }
 
@@ -504,7 +504,7 @@ public sealed class ManualCheckDataService(
         var ids = await EligibleFavorites(db, userId, gameUrlId).OrderBy(id => id).ToListAsync(cancellationToken);
         if (ids.Count == 0)
         {
-            throw RequestError(StatusCodes.Status400BadRequest, "No active favorites are linked to this Game URL.");
+            throw RequestError(StatusCodes.Status400BadRequest, "No active favorites are linked to this Product List.");
         }
         return ids;
     }
@@ -679,7 +679,7 @@ public sealed class ManualCheckDataService(
             .Where(x => x.Id == gameUrlId)
             .Select(x => (long?)x.GameId)
             .FirstOrDefaultAsync(cancellationToken)
-            ?? throw RequestError(StatusCodes.Status404NotFound, "Game URL was not found.");
+            ?? throw RequestError(StatusCodes.Status404NotFound, "Product List was not found.");
         var privatePreset = NormalizePreset(new ManualCheckPresetWriteDto
         {
             GameId = gameId,
@@ -1536,21 +1536,21 @@ public sealed class ManualCheckDataService(
                 x.IsActive
             })
             .FirstOrDefaultAsync(cancellationToken)
-            ?? throw RequestError(StatusCodes.Status404NotFound, "Game URL was not found.");
+            ?? throw RequestError(StatusCodes.Status404NotFound, "Product List was not found.");
 
         if (!gameUrl.IsActive || gameUrl.ScrapingModeId != (long)ScrapingModeEnum.ManualBatch)
         {
-            throw RequestError(StatusCodes.Status400BadRequest, "The selected Game URL must be an active Manual Batch source.");
+            throw RequestError(StatusCodes.Status400BadRequest, "The selected Product List must be an active Manual Batch source.");
         }
 
         if (gameUrl.GameId != presetGameId)
         {
-            throw RequestError(StatusCodes.Status400BadRequest, "The preset and Game URL must belong to the same game.");
+            throw RequestError(StatusCodes.Status400BadRequest, "The preset and Product List must belong to the same game.");
         }
 
         if (string.IsNullOrWhiteSpace(gameUrl.PartialUrl))
         {
-            throw RequestError(StatusCodes.Status400BadRequest, "The selected Game URL has no listing base URL.");
+            throw RequestError(StatusCodes.Status400BadRequest, "The selected Product List has no listing base URL.");
         }
 
         var productsQuery = db.GameUrlsProducts
@@ -1582,7 +1582,7 @@ public sealed class ManualCheckDataService(
             {
                 throw RequestError(
                     StatusCodes.Status400BadRequest,
-                    "Every selected product must be active and belong to the selected Game URL.");
+                    "Every selected product must be active and belong to the selected Product List.");
             }
 
             var productsById = products.ToDictionary(x => x.ProductId);
@@ -1591,7 +1591,7 @@ public sealed class ManualCheckDataService(
 
         if (products.Count == 0)
         {
-            throw RequestError(StatusCodes.Status400BadRequest, "The selected Game URL has no active products.");
+            throw RequestError(StatusCodes.Status400BadRequest, "The selected Product List has no active products.");
         }
 
         var inputs = new List<ManualCheckProductInputDto>(products.Count);
@@ -1614,7 +1614,7 @@ public sealed class ManualCheckDataService(
                 ProductId = product.ProductId,
                 ProductName = productName,
                 GameUrlId = gameUrl.Id,
-                GameUrlName = gameUrl.Name ?? $"Game URL #{gameUrl.Id}",
+                GameUrlName = gameUrl.Name ?? $"Product List #{gameUrl.Id}",
                 FullUrl = fullUrl,
                 Tags = product.Tags.Where(x => !string.IsNullOrWhiteSpace(x)).ToList()!,
                 Rating = product.Rating
@@ -1718,7 +1718,7 @@ public sealed class ManualCheckDataService(
         {
             throw RequestError(
                 StatusCodes.Status400BadRequest,
-                $"Choose between 1 and {MaxPresetGameUrls} distinct, positive Game URLs for the preset.");
+                $"Choose between 1 and {MaxPresetGameUrls} distinct, positive Product Lists for the preset.");
         }
         var gameUrlIds = requestedGameUrlIds.Order().ToList();
 
@@ -2127,6 +2127,7 @@ public sealed class ManualCheckDataService(
             GameUrlId = row.GameUrlId,
             GameUrlName = setup.GameUrlName,
             TotalProducts = row.TotalProducts,
+            SkippedProducts = row.SkippedProducts,
             CheckedProducts = row.CheckedProducts,
             MatchedProducts = row.MatchedProducts,
             FailedProducts = row.FailedProducts,
@@ -2164,6 +2165,7 @@ public sealed class ManualCheckDataService(
             GameUrlId = summary.GameUrlId,
             GameUrlName = summary.GameUrlName,
             TotalProducts = summary.TotalProducts,
+            SkippedProducts = summary.SkippedProducts,
             CheckedProducts = summary.CheckedProducts,
             MatchedProducts = summary.MatchedProducts,
             FailedProducts = summary.FailedProducts,

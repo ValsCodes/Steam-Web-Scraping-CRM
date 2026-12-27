@@ -70,6 +70,17 @@ public sealed class ManualCheckExecutionService(
                     }
                 }
 
+                if (await dataService.ClaimAndSkipAsync(runId, index, product.ProductId, cancellationToken))
+                {
+                    var statusAfterSkip = await dataService.UpdateProgressAsync(
+                        runId, index + 1, results.Matches.Count, results.Errors.Count, results, cancellationToken);
+                    if (statusAfterSkip is ManualCheckRunStatusEnum.Paused or ManualCheckRunStatusEnum.Canceled)
+                    {
+                        return;
+                    }
+                    continue;
+                }
+
                 var productTrace = CreateProductTrace(product);
                 results.ProductTraces.Add(productTrace);
                 var productStartedTimestamp = Stopwatch.GetTimestamp();
@@ -138,7 +149,7 @@ public sealed class ManualCheckExecutionService(
                 }
                 catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.TooManyRequests)
                 {
-                    logger.LogWarning(
+                    logger.LogError(
                         exception,
                         "Manual check run {RunId} stopped after Steam rate-limited product {ProductId}.",
                         runId,
@@ -153,7 +164,7 @@ public sealed class ManualCheckExecutionService(
                 }
                 catch (Exception exception)
                 {
-                    logger.LogWarning(
+                    logger.LogError(
                         exception,
                         "Manual check run {RunId} failed for product {ProductId}.",
                         runId,
@@ -182,7 +193,7 @@ public sealed class ManualCheckExecutionService(
                 }
             }
 
-            if (successfulProducts == 0)
+            if (successfulProducts == 0 && results.Errors.Count > 0)
             {
                 await dataService.FailAsync(
                     runId,

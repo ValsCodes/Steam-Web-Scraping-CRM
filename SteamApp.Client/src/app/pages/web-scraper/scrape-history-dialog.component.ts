@@ -161,7 +161,7 @@ export class ScrapeHistoryJsonDialogComponent {
           </ng-container>
 
           <ng-container matColumnDef="gameUrl">
-            <th mat-header-cell *matHeaderCellDef>Game URL</th>
+            <th mat-header-cell *matHeaderCellDef>Product List</th>
             <td mat-cell *matCellDef="let row">{{ getGameUrlLabel(row) }}</td>
           </ng-container>
 
@@ -365,7 +365,7 @@ export class ScrapeHistoryDialogComponent implements OnInit {
   }
 
   public getGameUrlLabel(row: ScrapeHistory): string {
-    return row.gameUrlName?.trim() || `Game URL #${row.gameUrlId}`;
+    return row.gameUrlName?.trim() || `Product List #${row.gameUrlId}`;
   }
 
   public getStatus(row: ScrapeHistory): ScrapeJobStatus {

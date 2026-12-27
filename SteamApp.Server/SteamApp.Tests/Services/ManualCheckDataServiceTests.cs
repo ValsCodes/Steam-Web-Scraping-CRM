@@ -22,6 +22,63 @@ namespace SteamApp.Tests.Services;
 [TestFixture]
 public sealed class ManualCheckDataServiceTests
 {
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task SkipAsync_OwnPendingProduct_RespectsScopeAndCheckOnce(bool persistent)
+    {
+        using var database = TestDb.CreateSeededDatabase();
+        var token = CancellationToken.None;
+        var source = database.Context.GameUrls.Single(x => x.Id == 1);
+        source.PartialUrl = "https://steamcommunity.com/market/listings/440/";
+        database.Context.SaveChanges();
+        var service = new ManualCheckDataService(database.Factory);
+        var preset = await service.CreatePresetAsync(PresetInput("Skip"), token);
+        var user = TestDb.TestUserId;
+        var setup = await service.PrepareRunSetupAsync(user, 1, preset.Id, null, null, false, [1], token);
+        var first = await service.CreateRunFromSetupAsync(setup, token);
+
+        Assert.That(await service.SkipAsync("someone-else", first.Id, false, 1, 1, true, token), Is.False);
+        Assert.That(await service.SkipAsync(user, first.Id, false, 2, 1, true, token), Is.False);
+        Assert.That(await service.SkipAsync(user, first.Id, false, 1, 1, persistent, token), Is.True);
+        Assert.That(await service.ExclusionsAsync(user, 2, token), Is.Empty);
+        Assert.That(await service.ExclusionsAsync("someone-else", 1, token), Is.Empty);
+        await service.PauseAsync(first.Id, token);
+        Assert.That((await service.PendingAsync(user, first.Id, false, token)).Single().Skipped, Is.True);
+
+        var second = await service.CreateRunFromSetupAsync(setup, token);
+        Assert.That(await service.ClaimAndSkipAsync(second.Id, 0, 1, token), Is.EqualTo(persistent));
+        Assert.That(await service.SkipAsync(user, second.Id, false, 1, 1, false, token), Is.False);
+        setup.CheckOnceIds = [1];
+        var third = await service.CreateRunFromSetupAsync(setup, token);
+        Assert.That(await service.ClaimAndSkipAsync(third.Id, 0, 1, token), Is.False);
+        Assert.That((await service.ExclusionsAsync(user, 1, token)).Count, Is.EqualTo(persistent ? 1 : 0));
+        await service.RestoreAsync(user, 1, 1, token);
+        Assert.That(await service.ExclusionsAsync(user, 1, token), Is.Empty);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_AllProductsSkipped_SucceedsWithoutNetworkOrFailure()
+    {
+        using var database = TestDb.CreateSeededDatabase();
+        var source = database.Context.GameUrls.Single(x => x.Id == 1);
+        source.PartialUrl = "https://steamcommunity.com/market/listings/440/";
+        database.Context.SaveChanges();
+        var service = new ManualCheckDataService(database.Factory);
+        var token = CancellationToken.None;
+        var preset = await service.CreatePresetAsync(PresetInput("All skipped"), token);
+        var run = await service.CreateRunAsync(TestDb.TestUserId, 1, preset.Id, null, false, [1], token);
+        await service.SkipAsync(TestDb.TestUserId, run.Id, false, 1, 1, false, token);
+        var worker = new ManualCheckExecutionService(
+            Mock.Of<IManualCheckListingSource>(), service,
+            Mock.Of<IManualCheckDelay>(MockBehavior.Strict), NullLogger<ManualCheckExecutionService>.Instance);
+        await worker.ExecuteAsync(run.Id, token, token);
+        var detail = await service.GetRunAsync(run.Id, token);
+        Assert.That(detail!.Status, Is.EqualTo(Wire.ManualCheckRunStatusEnum.Succeeded));
+        Assert.That(detail.SkippedProducts, Is.EqualTo(1));
+        Assert.That(detail.Results.ProductTraces, Is.Empty);
+        Assert.That(detail.Results.Errors, Is.Empty);
+    }
+
     [Test]
     public async Task FavoritesOnly_LastFavoriteDeactivatedBeforeStart_CompletesWithoutSteam()
     {

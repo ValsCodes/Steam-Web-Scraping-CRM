@@ -63,6 +63,7 @@ export async function mockSteamApi(page: Page, roles: string[] = ['User']): Prom
           sub: 'e2e-user',
           name: 'E2E User',
           email: 'e2e@example.test',
+          auth_time: Math.floor(Date.now() / 1000),
           roles,
           exp: Math.floor(Date.now() / 1000) + 3600,
         }),
@@ -95,15 +96,41 @@ export async function mockSteamApi(page: Page, roles: string[] = ['User']): Prom
       return;
     }
 
+    const game = /^\/api\/games\/(\d+)$/.exec(pathname);
+    if (game) {
+      const id = Number(game[1]);
+      const index = state.games.findIndex(item => item.id === id);
+      if (index < 0) {
+        await fulfillJson(route, { message: 'Game not found' }, 404);
+        return;
+      }
+      if (method === 'GET') {
+        await fulfillJson(route, state.games[index]);
+        return;
+      }
+      if (method === 'PUT' || method === 'DELETE') {
+        if (method === 'DELETE') {
+          state.games.splice(index, 1);
+        } else {
+          state.games[index] = { ...state.games[index], ...request.postDataJSON(), id };
+        }
+        await route.fulfill({ status: 204, headers: corsHeaders });
+        return;
+      }
+    }
+
     if (pathname === '/api/game-urls' && method === 'GET') {
       await fulfillJson(route, [
         {
+          id: 11, name: 'Batch URL', gameId: 1, scrapingModeId: 2, isActive: true,
+        },
+        {
           id: 10,
-          name: 'Batch URL',
+          name: 'Manual products',
           gameId: 1,
           gameName: 'Alpha Game',
-          scrapingModeId: 2,
-          scrapingModeName: 'Batch',
+          scrapingModeId: 1,
+          scrapingModeName: 'Manual Batch',
           partialUrl: 'https://steamcommunity.com/market/search?page={0}',
           isActive: true,
         },
@@ -154,7 +181,7 @@ export async function signIn(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/home$/);
 }
 
-async function fulfillJson(route: Route, json: unknown, status = 200): Promise<void> {
+export async function fulfillJson(route: Route, json: unknown, status = 200): Promise<void> {
   await route.fulfill({
     status,
     headers: corsHeaders,

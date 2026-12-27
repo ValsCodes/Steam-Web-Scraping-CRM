@@ -1,7 +1,7 @@
 <div class="p-4">
   <div class="flex flex-col gap-3 mb-4 md:flex-row md:items-start md:justify-between">
     <div>
-      <h2 class="text-2xl font-semibold text-gray-500">Game URLs</h2>
+      <h2 class="text-2xl font-semibold text-gray-500">Product Lists</h2>
       <p class="mt-1 max-w-3xl text-sm leading-6 text-slate-500">
         Configure Steam source URLs, scraping modes, page ranges, and active state used by scraper workflows.
       </p>
@@ -92,7 +92,7 @@
       <div class="grid-loading-overlay" role="status" aria-live="polite">
         <div class="grid-loading-card">
           <span class="grid-loading-spinner" aria-hidden="true"></span>
-          <span>Loading game URLs...</span>
+          <span>Loading product lists...</span>
         </div>
       </div>
     }
@@ -173,7 +173,7 @@
               [matMenuTriggerFor]="gameUrlActionsMenu"
               [disabled]="isDeleting(row.id) || isStatusUpdating(row.id)"
               [class.busy-cursor]="isDeleting(row.id) || isStatusUpdating(row.id)"
-              aria-label="Open game URL actions">
+              aria-label="Open product list actions">
               <mat-icon>more_horiz</mat-icon>
             </button>
 

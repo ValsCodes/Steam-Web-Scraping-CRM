@@ -11,6 +11,32 @@
   @if (errorMessage()) { <p class="message error" role="alert">{{ errorMessage() }}</p> }
   @if (successMessage()) { <p class="message success" role="status">{{ successMessage() }}</p> }
 
+  <details class="policy-card" open>
+    <summary class="cursor-pointer font-semibold">Usage statistics</summary>
+    @if (statisticsError()) {
+      <p role="alert">Usage statistics are unavailable.</p>
+    } @else if (statistics(); as stats) {
+      <dl class="my-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div><dt>Queue runs</dt><dd>{{ stats.queueRuns }}</dd></div>
+        <div><dt>Check runs</dt><dd>{{ stats.counts?.runs ?? 0 }}</dd></div>
+        <div><dt>Failed runs</dt><dd>{{ stats.counts?.failedRuns ?? 0 }}</dd></div>
+        <div><dt>Active minutes</dt><dd>{{ stats.activeSeconds / 60 | number:'1.0-1' }}</dd></div>
+        <div><dt>Products checked</dt><dd>{{ stats.counts?.checks ?? 0 }}</dd></div>
+        <div><dt>Failed products</dt><dd>{{ stats.counts?.failures ?? 0 }}</dd></div>
+        <div><dt>Skipped</dt><dd>{{ stats.counts?.skipped ?? 0 }}</dd></div>
+      </dl>
+      <h3>Link actions by day (UTC)</h3>
+      <table class="w-full text-left">
+        <thead><tr><th>Date</th><th>Batch</th><th>Open selected</th></tr></thead>
+        <tbody>
+          @for (day of stats.features; track day.day) {
+            <tr><td>{{ day.day }}</td><td>{{ day.batchOpens }}</td><td>{{ day.selectionOpens }}</td></tr>
+          } @empty { <tr><td colspan="3">No actions recorded yet.</td></tr> }
+        </tbody>
+      </table>
+    }
+  </details>
+
   <section class="policy-card">
     <label>
       <span>Non-admin limit (minutes per rolling 24 hours)</span>

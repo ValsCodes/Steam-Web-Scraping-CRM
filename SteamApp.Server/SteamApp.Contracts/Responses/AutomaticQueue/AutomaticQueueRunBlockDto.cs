@@ -17,6 +17,7 @@ public sealed class AutomaticQueueRunBlockDto
 
     public AutomaticQueueBlockDto Configuration { get; set; } = new();
     public long? ManualCheckRunId { get; set; }
+    public int SkippedProducts { get; set; }
     public int WarningCount { get; set; }
     public DateTime? WaitUntilUtc { get; set; }
     public int? RemainingDelaySeconds { get; set; }

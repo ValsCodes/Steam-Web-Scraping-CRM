@@ -64,7 +64,12 @@ export interface ManualCheckPresetPickerData {
   styles: [`
     :host { display: block; }
     mat-dialog-content { display: flex; flex-direction: column; gap: 1rem; }
-    fieldset { border: 1px solid #cbd5e1; border-radius: .4rem; }
+    fieldset { min-width: 0; margin: 0; padding: .5rem 1rem; border: 1px solid #cbd5e1; border-radius: .65rem; }
+    legend { padding-inline: .35rem; font-weight: 600; }
+    .picker-option > span { min-width: 0; overflow-wrap: anywhere; }
+    .picker-option + .picker-option { border-top: 1px solid #e2e8f0; }
+    .picker-option:hover { background: #f0f9ff; }
+    .picker-search input { min-width: 0; border: 1px solid #94a3b8; border-radius: .45rem; }
     .picker-search { display: flex; flex-direction: column; gap: .4rem; }
     .picker-search input { padding: .6rem; }
     .picker-option { display: flex; align-items: center; gap: .6rem; padding: .7rem .3rem; cursor: pointer; }

@@ -17,6 +17,8 @@ import { AutomationService } from '../../../services';
 export class AdminAutomationPage implements OnInit {
   private readonly automationService = inject(AutomationService);
 
+  readonly statistics = signal<import('../../../services/automation/automation.service').ActivityStatistics | null>(null);
+  readonly statisticsError = signal(false);
   readonly policy = signal<AutomationPolicy | null>(null);
   readonly usage = signal<AdminAutomationUsage[]>([]);
   readonly busy = signal(false);
@@ -29,6 +31,11 @@ export class AdminAutomationPage implements OnInit {
   }
 
   load(): void {
+    this.statisticsError.set(false);
+    this.automationService.getStatistics().subscribe({
+      next: result => this.statistics.set(result),
+      error: () => this.statisticsError.set(true),
+    });
     this.busy.set(true);
     this.errorMessage.set('');
     forkJoin({

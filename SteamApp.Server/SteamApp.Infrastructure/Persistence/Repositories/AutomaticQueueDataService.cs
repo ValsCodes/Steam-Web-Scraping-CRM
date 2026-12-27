@@ -267,7 +267,8 @@ public sealed class AutomaticQueueDataService(
     public async Task<AutomaticQueueRunDto> StartRunAsync(
         long id,
         string userId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool checkExcludedOnce = false)
     {
         await using var strategyDb = dbContextFactory.CreateDbContext();
         var strategy = strategyDb.Database.CreateExecutionStrategy();
@@ -275,7 +276,7 @@ public sealed class AutomaticQueueDataService(
         try
         {
             return await strategy.ExecuteAsync(
-                () => StartRunAttemptAsync(id, userId, cancellationToken));
+                () => StartRunAttemptAsync(id, userId, cancellationToken, checkExcludedOnce));
         }
         catch (DbUpdateException exception)
         {
@@ -287,7 +288,8 @@ public sealed class AutomaticQueueDataService(
     private async Task<AutomaticQueueRunDto> StartRunAttemptAsync(
         long id,
         string userId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool checkExcludedOnce)
     {
         await using var db = dbContextFactory.CreateDbContext();
         await using var transaction = db.Database.IsRelational()
@@ -304,7 +306,12 @@ public sealed class AutomaticQueueDataService(
         foreach (var block in definition.Blocks.OrderBy(x => x.SortOrder))
         {
             var configuration = DeserializeConfiguration(block.ConfigurationJson);
-            snapshots.Add(await CreateRunSnapshotAsync(db, userId, configuration, cancellationToken));
+            var snapshot = await CreateRunSnapshotAsync(db, userId, configuration, cancellationToken);
+            if (checkExcludedOnce && snapshot.ManualCheckSetup is { } setup && configuration.ProductIds is { Count: > 0 })
+            {
+                setup.CheckOnceIds = configuration.ProductIds;
+            }
+            snapshots.Add(snapshot);
         }
 
         var now = UtcNow();
@@ -985,7 +992,7 @@ public sealed class AutomaticQueueDataService(
         }
         if (block.Type != Wire.AutomaticQueueBlockTypeEnum.ManualCheck || !block.GameUrlId.HasValue || !block.TemplateMode.HasValue)
         {
-            throw RequestError(StatusCodes.Status400BadRequest, "Manual-check blocks require a Game URL and template mode.");
+            throw RequestError(StatusCodes.Status400BadRequest, "Manual-check blocks require a Product List and template mode.");
         }
         if (block.ProductIds is { Count: > MaxSelectedProducts } || block.ProductIds?.Any(x => x <= 0) == true)
         {
@@ -1205,6 +1212,7 @@ public sealed class AutomaticQueueDataService(
             Status = (Wire.AutomaticQueueBlockRunStatusEnum)row.Status,
             Configuration = snapshot.Configuration,
             ManualCheckRunId = row.ManualCheckRunId,
+            SkippedProducts = row.ManualCheckRun?.SkippedProducts ?? 0,
             WarningCount = row.ManualCheckRun?.FailedProducts ?? 0,
             WaitUntilUtc = row.WaitUntilUtc,
             RemainingDelaySeconds = row.RemainingDelaySeconds,

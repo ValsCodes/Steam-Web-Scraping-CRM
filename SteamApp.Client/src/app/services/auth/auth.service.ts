@@ -170,6 +170,10 @@ export class AuthService implements OnDestroy {
     );
   }
 
+  exportProfile() {
+    return this.http.post(`${this.endpoint}profile/export`, {}, { responseType: 'blob' });
+  }
+
   getProfile() {
     return this.http.get<UserProfile>(`${this.endpoint}profile`).pipe(
       tap(profile => this.publishCurrentUserFromProfile(profile)),

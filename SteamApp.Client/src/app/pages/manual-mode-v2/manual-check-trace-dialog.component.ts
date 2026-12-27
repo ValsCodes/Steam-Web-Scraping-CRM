@@ -255,7 +255,7 @@ export interface ManualCheckTraceDialogData {
             @if (run.errorText) {
               <div class="manual-check-trace__callout manual-check-trace__callout--error">
                 <strong>Run failure</strong>
-                <span>{{ run.errorText }}</span>
+                <span>{{ isAdmin ? run.errorText : 'The check could not be completed.' }}</span>
               </div>
             }
 
@@ -268,11 +268,11 @@ export interface ManualCheckTraceDialogData {
                     <div class="manual-check-trace__record-heading">
                       <h3>{{ failure.productName || 'Unnamed product' }}</h3>
                       <div class="manual-check-trace__badges">
-                        @if (failure.httpStatusCode) { <span>HTTP {{ failure.httpStatusCode }}</span> }
-                        @if (failure.errorType) { <span>{{ failure.errorType }}</span> }
+                        @if (isAdmin && failure.httpStatusCode) { <span>HTTP {{ failure.httpStatusCode }}</span> }
+                        @if (isAdmin && failure.errorType) { <span>{{ failure.errorType }}</span> }
                       </div>
                     </div>
-                    <p>{{ failure.error }}</p>
+                    <p>{{ isAdmin ? failure.error : 'This product could not be checked.' }}</p>
                     @if (failure.occurredAtUtc) { <small>{{ failure.occurredAtUtc | date:'medium' }}</small> }
                     @if (isAdmin) {
                       <small>Duration: {{ formatDuration(productDuration(run, failure.productId)) }}</small>
@@ -536,6 +536,9 @@ export class ManualCheckTraceDialogComponent implements OnInit {
   }
 
   private getError(error: unknown, fallback: string): string {
+    if (!this.isAdmin) {
+      return fallback;
+    }
     if (error instanceof HttpErrorResponse) {
       const detail = error.error?.detail ?? error.error?.message;
       if (error.status === 429) {

@@ -17,9 +17,9 @@ export interface SeoRouteData {
 
 const APP_NAME = 'SteamApp';
 const DEFAULT_DESCRIPTION =
-  'Centralized administration for Steam market sources, catalog metadata, monitoring, and scraping workflows.';
+  'Explore Steam market listings, build custom product lists and compare prices with saved presets and automated checks.';
 const DEFAULT_IMAGE_PATH = '/assets/brand/steam-app-social.svg';
-const DEFAULT_ROBOTS = 'index,follow';
+const DEFAULT_ROBOTS = 'noindex,nofollow';
 
 @Injectable({ providedIn: 'root' })
 export class SeoMetaService {

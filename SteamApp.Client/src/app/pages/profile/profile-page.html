@@ -13,6 +13,27 @@
     </div>
   }
 
+  <section class="profile-panel mb-4" aria-labelledby="privacy-title">
+    <h2 id="privacy-title">Privacy and personal data</h2>
+    <p>Download your profile, preferences, activity and feedback as JSON within five minutes of signing in.</p>
+    <div class="profile-actions">
+      <button type="button" class="button button-small-primary" [disabled]="exporting()" (click)="downloadData()">
+        {{ exporting() ? 'Preparing…' : 'Download my data' }}
+      </button>
+      <a href="/feedback/send">Send a privacy request</a>
+    </div>
+    @if (downloadMessage()) { <p role="status">{{ downloadMessage() }}</p> }
+    <details>
+      <summary>How SteamApp uses your information</summary>
+      <p>Your profile and login details support sign-in. Your lists, votes, presets and checks provide the features you choose.
+        Administrators can review feedback, usage and diagnostic records to support the service and investigate failures.</p>
+      <p>Linked sign-in providers handle authentication. Steam receives market requests. Email delivery uses the configured mail provider.
+        We keep account settings until you change or delete them. Check history and support records have no fixed expiry.
+        Deletion removes your login, favorites, votes and exclusions. Some history can remain.</p>
+      <p>Use this page to correct your details or delete your account. Send a request for access, correction, erasure,
+        restriction, objection or portability through Feedback. You can also contact your data protection authority.</p>
+    </details>
+  </section>
   <div class="profile-page__layout">
     <form [formGroup]="profileForm" (ngSubmit)="saveProfile()" class="profile-panel">
       <h3>Details</h3>

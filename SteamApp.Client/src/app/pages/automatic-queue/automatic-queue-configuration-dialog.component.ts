@@ -17,7 +17,7 @@ import { AutomaticQueueBlock } from '../../models';
           <div><dt>Duration</dt><dd>{{ data.delaySeconds }} seconds</dd></div>
         } @else {
           <div><dt>Game</dt><dd>{{ data.gameName || ('Game #' + data.gameId) }}</dd></div>
-          <div><dt>Game URL</dt><dd>{{ data.gameUrlName || ('Source #' + data.gameUrlId) }}</dd></div>
+          <div><dt>Product List</dt><dd>{{ data.gameUrlName || ('Source #' + data.gameUrlId) }}</dd></div>
           <div><dt>Template</dt><dd>{{ data.presetName || data.privateTemplate?.name || combinationLabel }}</dd></div>
           <div><dt>Template type</dt><dd>{{ data.templateMode === 'SavedPreset' ? 'Saved preset' : data.templateMode === 'PresetCombination' ? 'Preset combination' : 'Private template' }}</dd></div>
           @if (data.presetCombination) {

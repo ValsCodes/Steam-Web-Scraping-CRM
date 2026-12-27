@@ -32,6 +32,7 @@ import {
 } from './manual-check-trace-dialog.component';
 
 export interface ManualCheckHistoryDialogData {
+  isAdmin?: boolean;
   gameId?: number;
 }
 
@@ -131,13 +132,15 @@ export interface ManualCheckHistoryDialogData {
                   </td>
                   <td class="manual-check-history__trace-summary">
                     @if (run.errorText) {
-                      <span>{{ run.errorText }}</span>
+                      <span>{{ data.isAdmin ? run.errorText : 'The check could not be completed.' }}</span>
                     } @else if (run.failedProducts > 0) {
                       <span>{{ run.failedProducts }} product error(s) recorded.</span>
                     } @else {
                       <span class="manual-check-history__muted">No errors</span>
                     }
-                    <small title="Correlation ID">Trace {{ run.correlationId }}</small>
+                    @if (data.isAdmin && run.correlationId) {
+                      <small title="Correlation ID">Trace {{ run.correlationId }}</small>
+                    }
                   </td>
                   <td>
                     <div class="manual-check-history__actions">
@@ -368,8 +371,11 @@ export class ManualCheckHistoryDialogComponent implements OnInit {
   }
 
   private getError(error: unknown, fallback: string): string {
+    if (!this.data.isAdmin && (!(error instanceof HttpErrorResponse) || error.status !== 429)) {
+      return fallback;
+    }
     if (error instanceof HttpErrorResponse) {
-      const detail = error.error?.detail ?? error.error?.message;
+      const detail = this.data.isAdmin ? error.error?.detail ?? error.error?.message : undefined;
       if (error.status === 429) {
         const retryAfter = error.headers.get('Retry-After');
         return detail ?? (retryAfter

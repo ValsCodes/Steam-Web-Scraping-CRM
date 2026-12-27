@@ -74,7 +74,7 @@
               <span class="queue-block__type">{{ block.type === 'ManualCheck' ? 'Manual Check' : 'Timeout' }}</span>
               @if (block.type === 'ManualCheck') {
                 <h2>{{ block.presetName || block.privateTemplate?.name || 'Manual check' }}</h2>
-                <p>{{ block.gameName || ('Game URL #' + block.gameUrlId) }} · {{ block.gameUrlName || ('Source #' + block.gameUrlId) }}</p>
+                <p>{{ block.gameName || ('Product List #' + block.gameUrlId) }} · {{ block.gameUrlName || ('Source #' + block.gameUrlId) }}</p>
                 @if (block.templateMode === 'PresetCombination' && block.presetCombination) {
                   <small>{{ combinationOverrides(block) }}</small>
                 }
@@ -83,6 +83,9 @@
                 <h2>Wait before continuing</h2>
                 <label>Seconds <input type="number" min="1" max="604800" [ngModel]="block.delaySeconds" (ngModelChange)="updateDelay(block, $event)" [disabled]="locked()" /></label>
                 @if (countdown(block)) { <strong class="queue-block__countdown">{{ countdown(block) }}</strong> }
+              }
+              @if (runBlock(block)?.skippedProducts; as skipped) {
+                <span>{{ skipped }} skipped</span>
               }
               <span class="queue-block__state">{{ blockStatus(block) }}</span>
               @if (runBlock(block)?.warningCount) {
@@ -106,6 +109,9 @@
             </select>
           </div>
           @if (selectedRun(); as selectedRun) {
+            @if (activeRun()) {
+              <steam-pending-products [runId]="selectedRun.id" [isQueue]="true" [progress]="selectedRun.completedBlocks" />
+            }
             <div class="run-panel__summary">
               <strong>{{ selectedRun.status }}</strong>
               @if (pauseReasonText()) { <span>{{ pauseReasonText() }}</span> }

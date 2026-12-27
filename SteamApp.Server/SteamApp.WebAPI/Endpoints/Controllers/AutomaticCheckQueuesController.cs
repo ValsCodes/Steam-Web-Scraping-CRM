@@ -83,7 +83,7 @@ public sealed class AutomaticCheckQueuesController(
 
     [HttpPost("{id:long}/runs")]
     [EnableRateLimiting(SecurityPolicies.ExpensiveApiRateLimit)]
-    public async Task<IActionResult> StartRun(long id, CancellationToken cancellationToken)
+    public async Task<IActionResult> StartRun(long id, CancellationToken cancellationToken, [FromQuery] bool checkExcludedOnce = false)
     {
         var userId = User.GetUserId();
         if (userId is null) return Unauthorized();
@@ -93,7 +93,7 @@ public sealed class AutomaticCheckQueuesController(
             {
                 await automationAccessService.EnsureCanExecuteAsync(userId, cancellationToken);
             }
-            var run = await dataService.StartRunAsync(id, userId, cancellationToken);
+            var run = await dataService.StartRunAsync(id, userId, cancellationToken, checkExcludedOnce);
             return AcceptedAtAction(nameof(GetRun), new { id = run.Id }, new AutomaticQueueRunAcceptedDto
             {
                 RunId = run.Id,

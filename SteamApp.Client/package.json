@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "ng": "ng",
-    "start": "ng serve --ssl",
-    "start:https": "ng serve --ssl",
+    "start": "node ./start-https.cjs",
+    "start:https": "node ./start-https.cjs",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "npm run test:unit",
@@ -38,6 +38,7 @@
     "@angular-devkit/build-angular": "~21.2.10",
     "@angular/cli": "~21.2.10",
     "@angular/compiler-cli": "~21.2.12",
+    "@playwright/cli": "^0.1.27",
     "@playwright/test": "^1.59.1",
     "@types/jasmine": "~5.1.0",
     "@types/jest": "^30.0.0",

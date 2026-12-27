@@ -70,6 +70,7 @@ export interface AutomaticQueueRunBlock {
   status: AutomaticQueueBlockRunStatus;
   configuration: AutomaticQueueBlock;
   manualCheckRunId: number | null;
+  skippedProducts?: number;
   warningCount: number;
   waitUntilUtc: string | null;
   remainingDelaySeconds: number | null;

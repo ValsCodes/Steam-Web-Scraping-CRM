@@ -138,10 +138,10 @@ interface ManualCheckPresetCombinationRow {
             </select>
           </label>
           <label>
-            <span>Game URL</span>
+            <span>Product List</span>
             <select name="queueGameUrl" [(ngModel)]="selectedGameUrlId" (ngModelChange)="queueGameUrlChanged()">
               @for (gameUrl of eligibleGameUrls; track gameUrl.id) {
-                <option [ngValue]="gameUrl.id">{{ gameUrl.name || ('Game URL #' + gameUrl.id) }}</option>
+                <option [ngValue]="gameUrl.id">{{ gameUrl.name || ('Product List #' + gameUrl.id) }}</option>
               }
             </select>
           </label>
@@ -227,7 +227,7 @@ interface ManualCheckPresetCombinationRow {
         } @else {
         @if (assignedPresets.length === 0) {
           <div class="manual-check-dialog__callout">
-            <strong>No presets assigned to this Game URL</strong>
+            <strong>No presets assigned to this Product List</strong>
             <span>Use another preset or configure a new one-off check.</span>
           </div>
         }
@@ -377,7 +377,7 @@ interface ManualCheckPresetCombinationRow {
         }
         @if (!data.queueBuilder && data.runSelection !== undefined) {
           <fieldset class="manual-check-dialog__products">
-            <legend>Products for this Game URL</legend>
+            <legend>Products for this Product List</legend>
             <label class="manual-check-dialog__radio">
               <input type="radio" name="runProducts" value="all" [(ngModel)]="productSelectionMode" />
               All active ({{ products.length }})
@@ -397,7 +397,7 @@ interface ManualCheckPresetCombinationRow {
             } @else if (productLoadFailed) {
               <small role="alert">Unable to load products. Reopen this check to retry.</small>
             } @else if (productSelectionMode === 'favorites' && favoriteCount === 0) {
-              <small>Star an active product on this Game URL to check favorites.</small>
+              <small>Star an active product on this Product List to check favorites.</small>
             }
           </fieldset>
         }
@@ -441,7 +441,7 @@ interface ManualCheckPresetCombinationRow {
                   <strong>Global preset</strong>
                   <span>You can adjust this check or save a personal copy. Starting uses your changes once.</span>
                   @if (canManageGlobalPreset) {
-                    <span>As an admin, you can also save changes to this global preset for everyone, including its Game URL assignments.</span>
+                    <span>As an admin, you can also save changes to this global preset for everyone, including its Product List assignments.</span>
                   }
                 </div>
               }
@@ -493,11 +493,11 @@ interface ManualCheckPresetCombinationRow {
 
                 <details class="manual-check-dialog__assignments">
                   <summary>
-                    <strong>Available for Game URLs</strong>
+                    <strong>Available for Product Lists</strong>
                     <span class="manual-check-dialog__assignment-summary">
                       @for (gameUrl of selectedPresetAssignmentGameUrls; track gameUrl.id) {
                         <span class="manual-check-dialog__assignment-chip">
-                          {{ gameUrl.name || ('Game URL #' + gameUrl.id) }}{{ gameUrl.isActive ? '' : ' (inactive)' }}
+                          {{ gameUrl.name || ('Product List #' + gameUrl.id) }}{{ gameUrl.isActive ? '' : ' (inactive)' }}
                         </span>
                       } @empty {
                         <span class="manual-check-dialog__assignment-empty">No URLs selected</span>
@@ -505,14 +505,14 @@ interface ManualCheckPresetCombinationRow {
                     </span>
                   </summary>
                   <fieldset class="manual-check-dialog__assignment-options">
-                    <legend>Select Game URLs</legend>
+                    <legend>Select Product Lists</legend>
                     @for (gameUrl of presetAssignmentGameUrls; track gameUrl.id) {
                       <label class="manual-check-dialog__radio">
                         <input
                           type="checkbox"
                           [checked]="selectedPresetGameUrlIds.has(gameUrl.id)"
                           (change)="setPresetGameUrlAssigned(gameUrl.id, $any($event.target).checked)" />
-                        <span>{{ gameUrl.name || ('Game URL #' + gameUrl.id) }}{{ gameUrl.isActive ? '' : ' (inactive)' }}</span>
+                        <span>{{ gameUrl.name || ('Product List #' + gameUrl.id) }}{{ gameUrl.isActive ? '' : ' (inactive)' }}</span>
                       </label>
                     }
                     @if (selectedPresetGameUrlIds.size === 0) {
@@ -693,6 +693,23 @@ interface ManualCheckPresetCombinationRow {
     </mat-dialog-actions>
   `,
   styles: [`
+    .manual-check-dialog fieldset, .manual-check-dialog section, .manual-check-dialog details {
+      min-inline-size: 0;
+      max-width: 100%;
+      box-sizing: border-box;
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+    .manual-check-dialog fieldset { flex-wrap: wrap; align-items: flex-start; }
+    .manual-check-dialog legend { padding-inline: .35rem; font-weight: 600; }
+    .manual-check-dialog :is(input, select, button, label) { min-width: 0; max-width: 100%; }
+    .manual-check-dialog button { white-space: normal; height: auto; min-height: 2.4rem; }
+    .manual-check-dialog :is(h3, h4, p) { margin-block: 0; }
+    .manual-check-dialog__summary { gap: .75rem; }
+    @media (max-width: 640px) {
+      .manual-check-dialog.mat-mdc-dialog-content { padding-inline: 1rem; }
+      .manual-check-dialog fieldset { gap: .75rem; }
+    }
     .manual-check-dialog { display: flex; min-width: 0; flex-direction: column; gap: 1rem; }
     .manual-check-dialog.mat-mdc-dialog-content { min-height: 0; max-height: none; overflow-x: hidden; overflow-y: auto; }
     .manual-check-dialog__summary, .manual-check-dialog__detail-fields { display: flex; flex-direction: column; gap: 1rem; }
@@ -705,7 +722,7 @@ interface ManualCheckPresetCombinationRow {
     .manual-check-dialog__browse-actions, .manual-check-dialog__manage-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
     .manual-check-dialog steam-manual-check-expression-editor { display: block; min-width: 0; }
     .manual-check-dialog__source { margin: 0; color: #475569; font-weight: 600; }
-    .manual-check-dialog__intro { margin: -.5rem 0 0; color: #64748b; }
+    .manual-check-dialog__intro { margin: 0; color: #64748b; }
     .manual-check-dialog__loading { display: flex; min-height: 10rem; align-items: center; justify-content: center; gap: .75rem; color: #475569; }
     .manual-check-dialog__spinner { width: 1.25rem; height: 1.25rem; border: 2px solid #cbd5e1; border-top-color: #2563eb; border-radius: 999px; animation: manual-check-spin .8s linear infinite; }
     .manual-check-dialog__callout { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; border: 1px solid #cbd5e1; border-radius: .375rem; background: #f8fafc; padding: .75rem; color: #334155; }
@@ -978,7 +995,7 @@ export class ManualCheckSetupDialogComponent implements OnInit {
   get selectedGameUrlName(): string {
     return this.gameUrls.find((x) => x.id === this.selectedGameUrlId)?.name
       ?? this.data.gameUrlName
-      ?? (this.selectedGameUrlId ? `Game URL #${this.selectedGameUrlId}` : 'Select a Game URL');
+      ?? (this.selectedGameUrlId ? `Product List #${this.selectedGameUrlId}` : 'Select a Product List');
   }
 
   get presetGroups(): readonly ItemGroupSection<ManualCheckPreset>[] {
@@ -1736,7 +1753,7 @@ export class ManualCheckSetupDialogComponent implements OnInit {
         this.cdr.markForCheck();
       },
       error: (error) => {
-        this.errorMessage = this.getError(error, 'Unable to load products for this Game URL.');
+        this.errorMessage = this.getError(error, 'Unable to load products for this Product List.');
         this.cdr.markForCheck();
       },
     });
@@ -1767,7 +1784,7 @@ export class ManualCheckSetupDialogComponent implements OnInit {
       error: (error) => {
         this.loading = false;
         this.loadError = true;
-        this.errorMessage = this.getError(error, 'Unable to load games and Game URLs.');
+        this.errorMessage = this.getError(error, 'Unable to load games and Product Lists.');
         this.cdr.markForCheck();
       },
     });

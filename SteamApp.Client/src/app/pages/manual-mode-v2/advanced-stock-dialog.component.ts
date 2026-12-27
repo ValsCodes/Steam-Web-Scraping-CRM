@@ -28,10 +28,10 @@ export interface AdvancedStockDialogData {
     <h2 mat-dialog-title>My Inventory</h2>
     <mat-dialog-content class="advanced-stock-dialog">
       <div class="advanced-stock-dialog__product">
-        <p>Game URL · {{ data.gameUrlName }}</p>
+        <p>Product List · {{ data.gameUrlName }}</p>
         <p>Product · {{ data.productName }}</p>
       </div>
-      <p>Track how many you own for this Game URL. Changes here affect only your inventory for this product and Game URL.</p>
+      <p>Track how many you own for this Product List. Changes here affect only your inventory for this product and Product List.</p>
 
       @if (error) { <p role="alert" class="advanced-stock-dialog__error">{{ error }}</p> }
       <section aria-labelledby="currentStockHeading">

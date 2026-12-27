@@ -157,7 +157,7 @@ public static class GameUrlProductsEndpoints
             catch (Exception exception)
             {
                 loggerFactory.CreateLogger(nameof(GameUrlProductsEndpoints))
-                    .LogError(exception, "Bulk product relation sync failed for Game URL {GameUrlId}", gameUrlId);
+                    .LogError(exception, "Bulk product relation sync failed for Product List {GameUrlId}", gameUrlId);
                 return Results.Problem("Could not save product relations.", statusCode: StatusCodes.Status500InternalServerError);
             }
         })
@@ -206,7 +206,7 @@ public static class GameUrlProductsEndpoints
             catch (Exception exception)
             {
                 loggerFactory.CreateLogger(nameof(GameUrlProductsEndpoints))
-                    .LogError(exception, "Bulk product relation update failed for Game URL {GameUrlId}", gameUrlId);
+                    .LogError(exception, "Bulk product relation update failed for Product List {GameUrlId}", gameUrlId);
                 return Results.Problem("Could not update product relations.", statusCode: StatusCodes.Status500InternalServerError);
             }
         })
@@ -343,7 +343,7 @@ public static class GameUrlProductsEndpoints
                 productIds.Contains(product.Id) && product.UserId == null && product.GameId == gameId.Value, ct);
             if (validCount != productIds.Length)
             {
-                return Results.BadRequest("Every product must belong to you and to the Game URL's game.");
+                return Results.BadRequest("Every product must belong to you and to the Product List's game.");
             }
 
             var existing = await db.GameUrlsProducts.AsNoTracking()
@@ -399,7 +399,7 @@ public static class GameUrlProductsEndpoints
                 productIds.Contains(product.Id) && product.UserId == null && product.GameId == gameId.Value, ct);
             if (validCount != productIds.Length)
             {
-                return Results.BadRequest("Every product must belong to you and to the Game URL's game.");
+                return Results.BadRequest("Every product must belong to you and to the Product List's game.");
             }
 
             var existing = await db.GameUrlsProducts.AsNoTracking()
@@ -482,7 +482,7 @@ public static class GameUrlProductsEndpoints
             x.Product.Game.UserId == null && ids.Contains(x.ProductId), ct);
         if (valid != ids.Length)
         {
-            return Results.Problem(statusCode: 400, title: "Choose active products linked to this Game URL.");
+            return Results.Problem(statusCode: 400, title: "Choose active products linked to this Product List.");
         }
 
         var existing = await db.ProductFavorites.AsNoTracking()

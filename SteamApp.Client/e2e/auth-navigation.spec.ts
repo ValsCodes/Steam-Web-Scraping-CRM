@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './support/fixtures';
 
 import { mockSteamApi } from './support/mock-api';
 
@@ -18,4 +18,13 @@ test('redirects protected routes to login and sends authenticated catalog reques
   await expect(page.getByRole('heading', { name: 'Games' })).toBeVisible();
   await expect(page.getByText('Alpha Game')).toBeVisible();
   await expect.poll(() => api.authHeaders.some((header) => header.startsWith('Bearer '))).toBe(true);
+});
+
+test('public navigation sets canonical URLs and sign-in stays out of search', async ({ page }) => {
+  await mockSteamApi(page);
+  for (const path of ['/home', '/pricing', '/about', '/faq', '/login']) {
+    await page.goto(path);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', new URL(path, page.url()).href);
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', path === '/login' ? 'noindex,follow' : 'index,follow');
+  }
 });

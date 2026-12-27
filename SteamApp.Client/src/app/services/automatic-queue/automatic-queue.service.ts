@@ -42,8 +42,8 @@ export class AutomaticQueueService {
     return this.http.post<AutomaticQueueDefinition>(`${this.baseUrl}/${id}/clone`, {}).pipe(catchError(handleError));
   }
 
-  startRun(id: number): Observable<AutomaticQueueRunAccepted> {
-    return this.http.post<AutomaticQueueRunAccepted>(`${this.baseUrl}/${id}/runs`, {}).pipe(catchError(handleError));
+  startRun(id: number, checkExcludedOnce = false): Observable<AutomaticQueueRunAccepted> {
+    return this.http.post<AutomaticQueueRunAccepted>(`${this.baseUrl}/${id}/runs`, {}, { params: { checkExcludedOnce } }).pipe(catchError(handleError));
   }
 
   getRuns(queueId?: number, take = 100): Observable<AutomaticQueueRun[]> {

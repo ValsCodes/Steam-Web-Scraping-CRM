@@ -38,11 +38,16 @@ describe('AdminAutomationPage', () => {
 
   beforeEach(async () => {
     automationService = jasmine.createSpyObj<AutomationService>('AutomationService', [
+      'getStatistics',
       'getPolicy',
       'getAdminUsage',
       'updatePolicy',
       'resetUsage',
     ]);
+    automationService.getStatistics.and.returnValue(of({
+      counts: { runs: 2, checks: 6, failures: 1, skipped: 2, failedRuns: 1 },
+      activeSeconds: 30, queueRuns: 1, features: [],
+    }));
     automationService.getPolicy.and.returnValue(of(policy));
     automationService.getAdminUsage.and.returnValue(of(usage));
 
@@ -57,6 +62,7 @@ describe('AdminAutomationPage', () => {
   });
 
   it('loads policy and per-user usage', () => {
+    expect(component.statistics()?.counts?.skipped).toBe(2);
     expect(component.policy()).toEqual(policy);
     expect(component.usage()).toEqual(usage);
     expect(component.limitMinutes).toBe(15);

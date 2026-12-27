@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using SteamApp.Contracts.Authentication;
+using SteamApp.Infrastructure.Persistence;
 using SteamApp.Infrastructure.Identity;
 using SteamApp.WebAPI.Security;
 using System.IdentityModel.Tokens.Jwt;
@@ -229,6 +230,58 @@ public partial class AuthController(
         logger.LogInformation("User password change completed successfully.");
 
         return NoContent();
+    }
+
+    [HttpPost("profile/export")]
+    [Authorize(Policy = SecurityPolicies.ApiUser)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> ExportProfile(
+        [FromServices] ApplicationDbContext db, CancellationToken cancellationToken)
+    {
+        var user = await GetCurrentUserAsync();
+        if (user is null || !UserSessionClaims.Matches(User, user))
+        {
+            return Unauthorized();
+        }
+        var now = timeProvider.GetUtcNow();
+        if (GetAuthenticationTime() is not { } signedIn || signedIn > now + MaximumClockSkew ||
+            now - signedIn > TimeSpan.FromMinutes(5))
+        {
+            return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Sign in again to download your data.");
+        }
+
+        var id = user.Id;
+        return Ok(new
+        {
+            ExportedAt = now,
+            Profile = CreateUserProfileResponse(user),
+            Providers = (await userManager.GetLoginsAsync(user)).Select(x => x.LoginProvider).ToArray(),
+            user.EmailConfirmed,
+            user.TwoFactorEnabled,
+            Favorites = await db.ProductFavorites.Where(x => x.UserId == id).Select(x => x.ProductId).ToListAsync(cancellationToken),
+            Votes = await db.ProductVotes.Where(x => x.UserId == id).Select(x => new { x.ProductId, x.Score }).ToListAsync(cancellationToken),
+            Exclusions = await db.ProductExclusions.Where(x => x.UserId == id)
+                .Select(x => new { x.GameUrlId, x.ProductId, x.IsQueue, x.RunId }).ToListAsync(cancellationToken),
+            WatchList = await db.WatchList.Where(x => x.UserId == id)
+                .Select(x => new { x.Name, x.GameUrlId, x.ProductId, x.RegistrationDate, x.IsActive }).ToListAsync(cancellationToken),
+            WishList = await db.WishLists.Where(x => x.UserId == id)
+                .Select(x => new { x.Name, x.GameId, x.Price, x.IsActive }).ToListAsync(cancellationToken),
+            Combinations = await db.ManualCheckCombinations.Where(x => x.UserId == id)
+                .Select(x => new { x.Name, x.GameId }).ToListAsync(cancellationToken),
+            Presets = await db.ManualCheckPresets.Where(x => x.UserId == id)
+                .Select(x => new { x.Name, x.GameId, x.ListingLimit }).ToListAsync(cancellationToken),
+            Checks = await db.ManualCheckRuns.Where(x => x.UserId == id)
+                .Select(x => new { x.Date, x.GameUrlId, x.PresetName, x.Status, x.CheckedProducts,
+                    x.SkippedProducts, x.FailedProducts, x.MatchedProducts }).ToListAsync(cancellationToken),
+            Usage = await db.AutomationUsageIntervals.Where(x => x.UserId == id)
+                .Select(x => new { x.StartedAtUtc, x.EndedAtUtc }).ToListAsync(cancellationToken),
+            Queues = await db.AutomaticQueueDefinitions.Where(x => x.UserId == id)
+                .Select(x => new { x.Name, x.CreatedAtUtc, x.UpdatedAtUtc }).ToListAsync(cancellationToken),
+            QueueHistory = await db.AutomaticQueueRuns.Where(x => x.UserId == id)
+                .Select(x => new { x.QueueName, x.Date, x.Status }).ToListAsync(cancellationToken),
+            Feedback = await db.FeedbackRequests.Where(x => x.UserId == id)
+                .Select(x => new { x.Title, x.Description, x.CreatedAtUtc, x.Status }).ToListAsync(cancellationToken)
+        });
     }
 
     [HttpDelete("profile")]

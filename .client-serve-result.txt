@@ -1,0 +1,455 @@
+
+> steam-app-angular-client@0.0.0 start
+> pwsh -NoProfile -File ./start-https.ps1
+
+A trusted certificate was found: 3E79B0BECD26B99175F31842E5D2EB7585B6B213 - CN=localhost - Valid from 2026-01-23 21:50:02Z to 2027-01-23 21:50:02Z - IsHttpsDevelopmentCertificate: true - IsExportable: true
+A valid HTTPS certificate is already present.
+Node.js version v25.4.0 detected.
+Odd numbered Node.js versions will not enter LTS status and should not be used for production. For more information, please see https://nodejs.org/en/about/previous-releases/.
+> Building...
+√ Building...
+Initial chunk files | Names                  |  Raw size
+styles.css          | styles                 | 160.89 kB | 
+main.js             | main                   | 115.10 kB | 
+chunk-BAEGVUHI.js   | -                      |  38.00 kB | 
+chunk-RWJMRFBL.js   | -                      |  15.80 kB | 
+chunk-7PBGUSRM.js   | -                      |  13.26 kB | 
+chunk-KEIF6DCC.js   | -                      |   8.22 kB | 
+chunk-4E7C33YC.js   | -                      |   5.74 kB | 
+chunk-KNMF46F7.js   | -                      |   5.60 kB | 
+chunk-P5H6TXRL.js   | -                      |   5.06 kB | 
+chunk-S5VW5NVO.js   | -                      |   2.36 kB | 
+chunk-YPJ6VMPM.js   | -                      |   2.09 kB | 
+chunk-T6OT7NSZ.js   | -                      |   2.03 kB | 
+chunk-EK7R2FEL.js   | -                      |   1.90 kB | 
+chunk-PCQPFNOC.js   | -                      |   1.16 kB | 
+chunk-IP4DLAKL.js   | -                      | 379 bytes | 
+polyfills.js        | polyfills              |  57 bytes | 
+
+                    | Initial total          | 377.65 kB
+
+Lazy chunk files    | Names                  |  Raw size
+chunk-KRQ7RF4D.js   | -                      | 382.67 kB | 
+chunk-734U7NTR.js   | manual-mode-v2         | 286.16 kB | 
+chunk-MH3NPUPX.js   | automatic-queue-page   | 123.62 kB | 
+chunk-3YCY4JZD.js   | profile-page           |  82.69 kB | 
+chunk-DDQRZ2B2.js   | game-url-form          |  63.60 kB | 
+chunk-AWPSDSE5.js   | products-view          |  48.26 kB | 
+chunk-KU34KAGP.js   | game-urls-view         |  43.86 kB | 
+chunk-CJVQ5COC.js   | feedback-requests-view |  41.64 kB | 
+chunk-SVYGAUPZ.js   | tags-view              |  36.97 kB | 
+chunk-OYTRTJGF.js   | login-component        |  36.09 kB | 
+chunk-5ORFOVUA.js   | games-view             |  32.09 kB | 
+chunk-S6A42VLQ.js   | feedback-request-form  |  31.70 kB | 
+chunk-KYTKG723.js   | watch-lists-view       |  31.08 kB | 
+chunk-AEYD2OE4.js   | admin-automation-page  |  26.81 kB | 
+chunk-EFZMCTIG.js   | product-form           |  25.19 kB | 
+...and 18 more lazy chunks files. Use "--verbose" to show all the files.
+
+Application bundle generation complete. [34.502 seconds] - 2026-12-27T10:20:01.546Z
+
+Watch mode enabled. Watching for file changes...
+NOTE: Raw file sizes do not reflect development server per-request transformations.
+  ➜  Local:   https://127.0.0.1:4300/
+  ➜  Local:   https://localhost:4300/
+  ➜  Local:   https://vite.dev.localhost:4300/
+  ➜  Local:   https://vite.dev.internal:4300/
+  ➜  Local:   https://host.docker.internal:4300/
+  ➜  Local:   https://host.containers.internal:4300/
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names                |  Raw size
+main.js             | main                 | 115.13 kB | 
+
+Lazy chunk files    | Names                |  Raw size
+chunk-DKSOFTKM.js   | -                    | 382.77 kB | 
+chunk-Z6QFSOHF.js   | manual-mode-v2       | 286.26 kB | 
+chunk-DMM3JKQ6.js   | automatic-queue-page | 123.63 kB | 
+chunk-3QACY227.js   | game-url-form        |  63.64 kB | 
+chunk-AEU5HMA6.js   | game-urls-view       |  43.90 kB | 
+
+Application bundle generation complete. [26.043 seconds] - 2026-12-27T10:20:40.875Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Application bundle generation failed. [4.566 seconds] - 2026-12-27T10:22:45.027Z
+
+X [ERROR] TS2339: Property 'isAdmin' does not exist on type 'ManualCheckHistoryDialogData'. [plugin angular-compiler]
+
+    src/app/pages/manual-mode-v2/manual-check-history-dialog.component.ts:371:19:
+      371 │     if (!this.data.isAdmin) {
+          ╵                    ~~~~~~~
+
+
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names                  |  Raw size
+styles.css          | styles                 | 160.89 kB | 
+main.js             | main                   | 115.13 kB | 
+chunk-BAEGVUHI.js   | -                      |  38.00 kB | 
+chunk-RWJMRFBL.js   | -                      |  15.80 kB | 
+chunk-7PBGUSRM.js   | -                      |  13.26 kB | 
+chunk-KEIF6DCC.js   | -                      |   8.22 kB | 
+chunk-4E7C33YC.js   | -                      |   5.74 kB | 
+chunk-KNMF46F7.js   | -                      |   5.60 kB | 
+chunk-P5H6TXRL.js   | -                      |   5.06 kB | 
+chunk-S5VW5NVO.js   | -                      |   2.36 kB | 
+chunk-YPJ6VMPM.js   | -                      |   2.09 kB | 
+chunk-T6OT7NSZ.js   | -                      |   2.03 kB | 
+chunk-EK7R2FEL.js   | -                      |   1.90 kB | 
+chunk-PCQPFNOC.js   | -                      |   1.16 kB | 
+chunk-IP4DLAKL.js   | -                      | 379 bytes | 
+polyfills.js        | polyfills              |  57 bytes | 
+
+                    | Initial total          | 377.69 kB
+
+Lazy chunk files    | Names                  |  Raw size
+chunk-DKSOFTKM.js   | -                      | 382.77 kB | 
+chunk-2GKGJ52F.js   | manual-mode-v2         | 286.47 kB | 
+chunk-DMM3JKQ6.js   | automatic-queue-page   | 123.63 kB | 
+chunk-3YCY4JZD.js   | profile-page           |  82.69 kB | 
+chunk-3QACY227.js   | game-url-form          |  63.64 kB | 
+chunk-AWPSDSE5.js   | products-view          |  48.26 kB | 
+chunk-AEU5HMA6.js   | game-urls-view         |  43.90 kB | 
+chunk-CJVQ5COC.js   | feedback-requests-view |  41.64 kB | 
+chunk-SVYGAUPZ.js   | tags-view              |  36.97 kB | 
+chunk-OYTRTJGF.js   | login-component        |  36.09 kB | 
+chunk-5ORFOVUA.js   | games-view             |  32.09 kB | 
+chunk-S6A42VLQ.js   | feedback-request-form  |  31.70 kB | 
+chunk-KYTKG723.js   | watch-lists-view       |  31.08 kB | 
+chunk-AEYD2OE4.js   | admin-automation-page  |  26.81 kB | 
+chunk-EFZMCTIG.js   | product-form           |  25.19 kB | 
+...and 18 more lazy chunks files. Use "--verbose" to show all the files.
+
+Application bundle generation complete. [4.801 seconds] - 2026-12-27T10:24:04.175Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names                  |  Raw size
+styles.css          | styles                 | 160.89 kB | 
+main.js             | main                   | 115.13 kB | 
+chunk-BAEGVUHI.js   | -                      |  38.00 kB | 
+chunk-RWJMRFBL.js   | -                      |  15.80 kB | 
+chunk-7PBGUSRM.js   | -                      |  13.26 kB | 
+chunk-KEIF6DCC.js   | -                      |   8.22 kB | 
+chunk-4E7C33YC.js   | -                      |   5.74 kB | 
+chunk-KNMF46F7.js   | -                      |   5.60 kB | 
+chunk-P5H6TXRL.js   | -                      |   5.06 kB | 
+chunk-S5VW5NVO.js   | -                      |   2.36 kB | 
+chunk-YPJ6VMPM.js   | -                      |   2.09 kB | 
+chunk-T6OT7NSZ.js   | -                      |   2.03 kB | 
+chunk-EK7R2FEL.js   | -                      |   1.90 kB | 
+chunk-PCQPFNOC.js   | -                      |   1.16 kB | 
+chunk-IP4DLAKL.js   | -                      | 379 bytes | 
+polyfills.js        | polyfills              |  57 bytes | 
+
+                    | Initial total          | 377.69 kB
+
+Lazy chunk files    | Names                  |  Raw size
+chunk-DKSOFTKM.js   | -                      | 382.77 kB | 
+chunk-2GKGJ52F.js   | manual-mode-v2         | 286.47 kB | 
+chunk-DMM3JKQ6.js   | automatic-queue-page   | 123.63 kB | 
+chunk-3YCY4JZD.js   | profile-page           |  82.69 kB | 
+chunk-3QACY227.js   | game-url-form          |  63.64 kB | 
+chunk-AWPSDSE5.js   | products-view          |  48.26 kB | 
+chunk-AEU5HMA6.js   | game-urls-view         |  43.90 kB | 
+chunk-CJVQ5COC.js   | feedback-requests-view |  41.64 kB | 
+chunk-SVYGAUPZ.js   | tags-view              |  36.97 kB | 
+chunk-OYTRTJGF.js   | login-component        |  36.09 kB | 
+chunk-5ORFOVUA.js   | games-view             |  32.09 kB | 
+chunk-S6A42VLQ.js   | feedback-request-form  |  31.70 kB | 
+chunk-KYTKG723.js   | watch-lists-view       |  31.08 kB | 
+chunk-AEYD2OE4.js   | admin-automation-page  |  26.81 kB | 
+chunk-EFZMCTIG.js   | product-form           |  25.19 kB | 
+...and 18 more lazy chunks files. Use "--verbose" to show all the files.
+
+Application bundle generation complete. [0.271 seconds] - 2026-12-27T10:24:04.458Z
+
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names                |  Raw size
+main.js             | main                 | 115.13 kB | 
+
+Lazy chunk files    | Names                |  Raw size
+chunk-GG2R5EDY.js   | automatic-queue-page | 124.39 kB | 
+
+Application bundle generation complete. [3.107 seconds] - 2026-12-27T10:24:12.023Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names                  |  Raw size
+styles.css          | styles                 | 160.89 kB | 
+main.js             | main                   | 115.13 kB | 
+chunk-BAEGVUHI.js   | -                      |  38.00 kB | 
+chunk-RWJMRFBL.js   | -                      |  15.80 kB | 
+chunk-7PBGUSRM.js   | -                      |  13.26 kB | 
+chunk-KEIF6DCC.js   | -                      |   8.22 kB | 
+chunk-4E7C33YC.js   | -                      |   5.74 kB | 
+chunk-KNMF46F7.js   | -                      |   5.60 kB | 
+chunk-P5H6TXRL.js   | -                      |   5.06 kB | 
+chunk-S5VW5NVO.js   | -                      |   2.36 kB | 
+chunk-YPJ6VMPM.js   | -                      |   2.09 kB | 
+chunk-T6OT7NSZ.js   | -                      |   2.03 kB | 
+chunk-EK7R2FEL.js   | -                      |   1.90 kB | 
+chunk-PCQPFNOC.js   | -                      |   1.16 kB | 
+chunk-IP4DLAKL.js   | -                      | 379 bytes | 
+polyfills.js        | polyfills              |  57 bytes | 
+
+                    | Initial total          | 377.69 kB
+
+Lazy chunk files    | Names                  |  Raw size
+chunk-DKSOFTKM.js   | -                      | 382.77 kB | 
+chunk-2GKGJ52F.js   | manual-mode-v2         | 286.47 kB | 
+chunk-GG2R5EDY.js   | automatic-queue-page   | 124.39 kB | 
+chunk-3YCY4JZD.js   | profile-page           |  82.69 kB | 
+chunk-3QACY227.js   | game-url-form          |  63.64 kB | 
+chunk-AWPSDSE5.js   | products-view          |  48.26 kB | 
+chunk-AEU5HMA6.js   | game-urls-view         |  43.90 kB | 
+chunk-CJVQ5COC.js   | feedback-requests-view |  41.64 kB | 
+chunk-SVYGAUPZ.js   | tags-view              |  36.97 kB | 
+chunk-OYTRTJGF.js   | login-component        |  36.09 kB | 
+chunk-5ORFOVUA.js   | games-view             |  32.09 kB | 
+chunk-S6A42VLQ.js   | feedback-request-form  |  31.70 kB | 
+chunk-KYTKG723.js   | watch-lists-view       |  31.08 kB | 
+chunk-AEYD2OE4.js   | admin-automation-page  |  26.81 kB | 
+chunk-EFZMCTIG.js   | product-form           |  25.19 kB | 
+...and 18 more lazy chunks files. Use "--verbose" to show all the files.
+
+Application bundle generation complete. [1.683 seconds] - 2026-12-27T10:25:33.952Z
+
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names                  |  Raw size
+styles.css          | styles                 | 160.89 kB | 
+main.js             | main                   | 115.13 kB | 
+chunk-BAEGVUHI.js   | -                      |  38.00 kB | 
+chunk-RWJMRFBL.js   | -                      |  15.80 kB | 
+chunk-7PBGUSRM.js   | -                      |  13.26 kB | 
+chunk-KEIF6DCC.js   | -                      |   8.22 kB | 
+chunk-4E7C33YC.js   | -                      |   5.74 kB | 
+chunk-KNMF46F7.js   | -                      |   5.60 kB | 
+chunk-P5H6TXRL.js   | -                      |   5.06 kB | 
+chunk-S5VW5NVO.js   | -                      |   2.36 kB | 
+chunk-YPJ6VMPM.js   | -                      |   2.09 kB | 
+chunk-T6OT7NSZ.js   | -                      |   2.03 kB | 
+chunk-EK7R2FEL.js   | -                      |   1.90 kB | 
+chunk-PCQPFNOC.js   | -                      |   1.16 kB | 
+chunk-IP4DLAKL.js   | -                      | 379 bytes | 
+polyfills.js        | polyfills              |  57 bytes | 
+
+                    | Initial total          | 377.69 kB
+
+Lazy chunk files    | Names                  |  Raw size
+chunk-DKSOFTKM.js   | -                      | 382.77 kB | 
+chunk-2GKGJ52F.js   | manual-mode-v2         | 286.47 kB | 
+chunk-GG2R5EDY.js   | automatic-queue-page   | 124.39 kB | 
+chunk-3YCY4JZD.js   | profile-page           |  82.69 kB | 
+chunk-3QACY227.js   | game-url-form          |  63.64 kB | 
+chunk-AWPSDSE5.js   | products-view          |  48.26 kB | 
+chunk-AEU5HMA6.js   | game-urls-view         |  43.90 kB | 
+chunk-CJVQ5COC.js   | feedback-requests-view |  41.64 kB | 
+chunk-SVYGAUPZ.js   | tags-view              |  36.97 kB | 
+chunk-OYTRTJGF.js   | login-component        |  36.09 kB | 
+chunk-5ORFOVUA.js   | games-view             |  32.09 kB | 
+chunk-S6A42VLQ.js   | feedback-request-form  |  31.70 kB | 
+chunk-KYTKG723.js   | watch-lists-view       |  31.08 kB | 
+chunk-AEYD2OE4.js   | admin-automation-page  |  26.81 kB | 
+chunk-EFZMCTIG.js   | product-form           |  25.19 kB | 
+...and 18 more lazy chunks files. Use "--verbose" to show all the files.
+
+Application bundle generation complete. [1.477 seconds] - 2026-12-27T10:37:11.169Z
+
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names          |  Raw size
+main.js             | main           | 115.13 kB | 
+
+Lazy chunk files    | Names          |  Raw size
+chunk-NSOQV2XR.js   | manual-mode-v2 | 288.48 kB | 
+
+Application bundle generation complete. [6.533 seconds] - 2026-12-27T10:45:15.940Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names          |  Raw size
+main.js             | main           | 115.13 kB | 
+
+Lazy chunk files    | Names          |  Raw size
+chunk-VT7WPJZJ.js   | manual-mode-v2 | 290.08 kB | 
+
+Application bundle generation complete. [2.405 seconds] - 2026-12-27T10:47:24.343Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names                |  Raw size
+main.js             | main                 | 115.13 kB | 
+
+Lazy chunk files    | Names                |  Raw size
+chunk-BLAXE7V7.js   | -                    | 383.14 kB | 
+chunk-JKEVDKOD.js   | manual-mode-v2       | 291.23 kB | 
+chunk-EM7QQWMR.js   | automatic-queue-page | 124.39 kB | 
+
+Application bundle generation complete. [4.243 seconds] - 2026-12-27T10:56:36.148Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names          |  Raw size
+main.js             | main           | 115.13 kB | 
+
+Lazy chunk files    | Names          |  Raw size
+chunk-XG6WC4SD.js   | manual-mode-v2 | 293.52 kB | 
+
+Application bundle generation complete. [4.831 seconds] - 2026-12-27T11:53:12.425Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names                  |  Raw size
+styles.css          | styles                 | 160.89 kB | 
+main.js             | main                   | 115.13 kB | 
+chunk-BAEGVUHI.js   | -                      |  38.00 kB | 
+chunk-RWJMRFBL.js   | -                      |  15.80 kB | 
+chunk-7PBGUSRM.js   | -                      |  13.26 kB | 
+chunk-KEIF6DCC.js   | -                      |   8.22 kB | 
+chunk-4E7C33YC.js   | -                      |   5.74 kB | 
+chunk-KNMF46F7.js   | -                      |   5.60 kB | 
+chunk-P5H6TXRL.js   | -                      |   5.06 kB | 
+chunk-S5VW5NVO.js   | -                      |   2.36 kB | 
+chunk-YPJ6VMPM.js   | -                      |   2.09 kB | 
+chunk-T6OT7NSZ.js   | -                      |   2.03 kB | 
+chunk-EK7R2FEL.js   | -                      |   1.90 kB | 
+chunk-PCQPFNOC.js   | -                      |   1.16 kB | 
+chunk-IP4DLAKL.js   | -                      | 379 bytes | 
+polyfills.js        | polyfills              |  57 bytes | 
+
+                    | Initial total          | 377.69 kB
+
+Lazy chunk files    | Names                  |  Raw size
+chunk-BLAXE7V7.js   | -                      | 383.14 kB | 
+chunk-XG6WC4SD.js   | manual-mode-v2         | 293.52 kB | 
+chunk-EM7QQWMR.js   | automatic-queue-page   | 124.39 kB | 
+chunk-3YCY4JZD.js   | profile-page           |  82.69 kB | 
+chunk-3QACY227.js   | game-url-form          |  63.64 kB | 
+chunk-AWPSDSE5.js   | products-view          |  48.26 kB | 
+chunk-AEU5HMA6.js   | game-urls-view         |  43.90 kB | 
+chunk-CJVQ5COC.js   | feedback-requests-view |  41.64 kB | 
+chunk-SVYGAUPZ.js   | tags-view              |  36.97 kB | 
+chunk-OYTRTJGF.js   | login-component        |  36.09 kB | 
+chunk-5ORFOVUA.js   | games-view             |  32.09 kB | 
+chunk-S6A42VLQ.js   | feedback-request-form  |  31.70 kB | 
+chunk-KYTKG723.js   | watch-lists-view       |  31.08 kB | 
+chunk-AEYD2OE4.js   | admin-automation-page  |  26.81 kB | 
+chunk-EFZMCTIG.js   | product-form           |  25.19 kB | 
+...and 18 more lazy chunks files. Use "--verbose" to show all the files.
+
+Application bundle generation complete. [1.100 seconds] - 2026-12-27T11:53:13.531Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names                  |  Raw size
+styles.css          | styles                 | 160.89 kB | 
+main.js             | main                   | 115.13 kB | 
+chunk-BAEGVUHI.js   | -                      |  38.00 kB | 
+chunk-RWJMRFBL.js   | -                      |  15.80 kB | 
+chunk-7PBGUSRM.js   | -                      |  13.26 kB | 
+chunk-KEIF6DCC.js   | -                      |   8.22 kB | 
+chunk-4E7C33YC.js   | -                      |   5.74 kB | 
+chunk-KNMF46F7.js   | -                      |   5.60 kB | 
+chunk-P5H6TXRL.js   | -                      |   5.06 kB | 
+chunk-S5VW5NVO.js   | -                      |   2.36 kB | 
+chunk-YPJ6VMPM.js   | -                      |   2.09 kB | 
+chunk-T6OT7NSZ.js   | -                      |   2.03 kB | 
+chunk-EK7R2FEL.js   | -                      |   1.90 kB | 
+chunk-PCQPFNOC.js   | -                      |   1.16 kB | 
+chunk-IP4DLAKL.js   | -                      | 379 bytes | 
+polyfills.js        | polyfills              |  57 bytes | 
+
+                    | Initial total          | 377.69 kB
+
+Lazy chunk files    | Names                  |  Raw size
+chunk-BLAXE7V7.js   | -                      | 383.14 kB | 
+chunk-XG6WC4SD.js   | manual-mode-v2         | 293.52 kB | 
+chunk-EM7QQWMR.js   | automatic-queue-page   | 124.39 kB | 
+chunk-3YCY4JZD.js   | profile-page           |  82.69 kB | 
+chunk-3QACY227.js   | game-url-form          |  63.64 kB | 
+chunk-AWPSDSE5.js   | products-view          |  48.26 kB | 
+chunk-AEU5HMA6.js   | game-urls-view         |  43.90 kB | 
+chunk-CJVQ5COC.js   | feedback-requests-view |  41.64 kB | 
+chunk-SVYGAUPZ.js   | tags-view              |  36.97 kB | 
+chunk-OYTRTJGF.js   | login-component        |  36.09 kB | 
+chunk-5ORFOVUA.js   | games-view             |  32.09 kB | 
+chunk-S6A42VLQ.js   | feedback-request-form  |  31.70 kB | 
+chunk-KYTKG723.js   | watch-lists-view       |  31.08 kB | 
+chunk-AEYD2OE4.js   | admin-automation-page  |  26.81 kB | 
+chunk-EFZMCTIG.js   | product-form           |  25.19 kB | 
+...and 18 more lazy chunks files. Use "--verbose" to show all the files.
+
+Application bundle generation complete. [0.298 seconds] - 2026-12-27T11:54:43.928Z
+
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Application bundle generation failed. [11.832 seconds] - 2026-12-27T12:39:08.943Z
+
+> Changes detected. Rebuilding...
+X [ERROR] TS2345: Argument of type 'Event' is not assignable to parameter of type 'number'. [plugin angular-compiler]
+
+    src/app/pages/manual-mode-v2/manual-mode-v2.html:206:63:
+      206 │ ...               (exclusionsChanged)="refreshExclusions($event)" />
+          ╵                                                          ~~~~~~
+
+  Error occurs in the template of component ManualModeV2.
+
+    src/app/pages/manual-mode-v2/manual-mode-v2.ts:121:15:
+      121 │   templateUrl: './manual-mode-v2.html',
+          ╵                ~~~~~~~~~~~~~~~~~~~~~~~
+
+
+√ Changes detected. Rebuilding...
+Initial chunk files | Names                  |  Raw size
+styles.css          | styles                 | 160.89 kB | 
+main.js             | main                   | 115.13 kB | 
+chunk-BAEGVUHI.js   | -                      |  38.00 kB | 
+chunk-RWJMRFBL.js   | -                      |  15.80 kB | 
+chunk-7PBGUSRM.js   | -                      |  13.26 kB | 
+chunk-KEIF6DCC.js   | -                      |   8.22 kB | 
+chunk-4E7C33YC.js   | -                      |   5.74 kB | 
+chunk-KNMF46F7.js   | -                      |   5.60 kB | 
+chunk-P5H6TXRL.js   | -                      |   5.06 kB | 
+chunk-S5VW5NVO.js   | -                      |   2.36 kB | 
+chunk-YPJ6VMPM.js   | -                      |   2.09 kB | 
+chunk-T6OT7NSZ.js   | -                      |   2.03 kB | 
+chunk-EK7R2FEL.js   | -                      |   1.90 kB | 
+chunk-PCQPFNOC.js   | -                      |   1.16 kB | 
+chunk-IP4DLAKL.js   | -                      | 379 bytes | 
+polyfills.js        | polyfills              |  57 bytes | 
+
+                    | Initial total          | 377.69 kB
+
+Lazy chunk files    | Names                  |  Raw size
+chunk-EHX2PDQW.js   | -                      | 383.49 kB | 
+chunk-RSAEROJM.js   | manual-mode-v2         | 294.56 kB | 
+chunk-4ZE3GUG3.js   | automatic-queue-page   | 124.39 kB | 
+chunk-3YCY4JZD.js   | profile-page           |  82.69 kB | 
+chunk-3QACY227.js   | game-url-form          |  63.64 kB | 
+chunk-AWPSDSE5.js   | products-view          |  48.26 kB | 
+chunk-AEU5HMA6.js   | game-urls-view         |  43.90 kB | 
+chunk-CJVQ5COC.js   | feedback-requests-view |  41.64 kB | 
+chunk-SVYGAUPZ.js   | tags-view              |  36.97 kB | 
+chunk-OYTRTJGF.js   | login-component        |  36.09 kB | 
+chunk-5ORFOVUA.js   | games-view             |  32.09 kB | 
+chunk-S6A42VLQ.js   | feedback-request-form  |  31.70 kB | 
+chunk-KYTKG723.js   | watch-lists-view       |  31.08 kB | 
+chunk-AEYD2OE4.js   | admin-automation-page  |  26.81 kB | 
+chunk-EFZMCTIG.js   | product-form           |  25.19 kB | 
+...and 18 more lazy chunks files. Use "--verbose" to show all the files.
+
+Application bundle generation complete. [11.219 seconds] - 2026-12-27T12:39:20.175Z
+
+Page reload sent to client(s).

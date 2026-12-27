@@ -13,6 +13,7 @@ public class ManualCheckRunSummaryDto
     public long GameUrlId { get; set; }
     public string? GameUrlName { get; set; }
     public int TotalProducts { get; set; }
+    public int SkippedProducts { get; set; }
     public int CheckedProducts { get; set; }
     public int MatchedProducts { get; set; }
     public int FailedProducts { get; set; }

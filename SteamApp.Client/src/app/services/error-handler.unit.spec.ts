@@ -15,14 +15,14 @@ describe('handleError unit tests', () => {
   it('opens the error dialog with API messages', (done) => {
     const error = new HttpErrorResponse({
       status: 400,
-      error: { message: 'Game URL is required' },
+      error: { message: 'Product List is required' },
     });
 
     handleError(error).subscribe({
       error: (actualError) => {
         expect(actualError).toBe(error);
-        expect(consoleErrorSpy).toHaveBeenCalledWith('Game URL is required');
-        expect(openDialogSpy).toHaveBeenCalledWith('Game URL is required');
+        expect(consoleErrorSpy).toHaveBeenCalledWith('Product List is required');
+        expect(openDialogSpy).toHaveBeenCalledWith('Product List is required');
         done();
       },
     });

@@ -191,6 +191,29 @@ export class ProfilePage implements OnInit {
       });
   }
 
+  readonly downloadMessage = signal('');
+  readonly exporting = signal(false);
+
+  downloadData(): void {
+    this.exporting.set(true);
+    this.downloadMessage.set('');
+    this.auth.exportProfile().pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.exporting.set(false)),
+    ).subscribe({
+      next: blob => {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'SteamApp-data.json';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        this.downloadMessage.set('Your download has started.');
+      },
+      error: (error: HttpErrorResponse) => this.downloadMessage.set(
+        error.status === 403 ? 'Sign in again and download within five minutes.' : 'Could not download account data. Try again.'),
+    });
+  }
+
   deleteAccount(): void {
     const methods = this.signInMethods();
     if (this.isDeleting || !methods) {

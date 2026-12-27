@@ -24,6 +24,27 @@ export class ManualCheckService {
 
   constructor(private readonly http: HttpClient) {}
 
+  pending(id: number, isQueue: boolean) {
+    return this.http.get<import('../../pages/manual-mode-v2/pending-products.component').PendingProduct[]>(
+      `${this.baseUrl}/pending/${id}`, { params: { isQueue } });
+  }
+
+  skip(id: number, isQueue: boolean, listId: number, productId: number, persistent: boolean) {
+    return this.http.post<void>(`${this.baseUrl}/pending/${id}/${listId}/${productId}`, {}, { params: { isQueue, persistent } });
+  }
+
+  exclusions(listId: number) {
+    return this.http.get<number[]>(`${this.baseUrl}/exclusions/${listId}`);
+  }
+
+  restore(listId: number, productId: number) {
+    return this.http.delete<void>(`${this.baseUrl}/exclusions/${listId}/${productId}`);
+  }
+
+  recordOpen(feature: 'batch' | 'selection'): void {
+    this.http.post<void>(`${this.baseUrl}/opens/${feature}`, {}).subscribe({ error: () => undefined });
+  }
+
   resolveListingUrl(url: string): Observable<string> {
     return this.http.get(`${this.baseUrl}/listing-url`, {
       params: { url },

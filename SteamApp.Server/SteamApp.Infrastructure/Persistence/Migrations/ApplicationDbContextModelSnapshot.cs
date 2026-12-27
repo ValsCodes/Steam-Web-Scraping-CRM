@@ -17,7 +17,7 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -244,13 +244,13 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("GameUrlId");
 
+                    b.HasIndex("Status", "Date");
+
                     b.HasIndex("UserId", "Date");
 
                     b.HasIndex("UserId", "Status");
 
-                    b.HasIndex("Status", "Date");
-
-                    b.ToTable("automated_scrape_history");
+                    b.ToTable("automated_scrape_history", (string)null);
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.AutomaticQueueBlock", b =>
@@ -291,7 +291,7 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
                     b.HasIndex("AutomaticQueueDefinitionId", "SortOrder")
                         .IsUnique();
 
-                    b.ToTable("automatic_queue_block");
+                    b.ToTable("automatic_queue_block", (string)null);
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.AutomaticQueueDefinition", b =>
@@ -335,7 +335,7 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("[user_id] IS NOT NULL");
 
-                    b.ToTable("automatic_queue_definition");
+                    b.ToTable("automatic_queue_definition", (string)null);
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.AutomaticQueueRun", b =>
@@ -408,7 +408,7 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UserId", "Date");
 
-                    b.ToTable("automatic_queue_run");
+                    b.ToTable("automatic_queue_run", (string)null);
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.AutomaticQueueRunBlock", b =>
@@ -482,7 +482,7 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
                     b.HasIndex("AutomaticQueueRunId", "SortOrder")
                         .IsUnique();
 
-                    b.ToTable("automatic_queue_run_block");
+                    b.ToTable("automatic_queue_run_block", (string)null);
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.AutomationPolicy", b =>
@@ -583,7 +583,23 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UserId", "StartedAtUtc");
 
-                    b.ToTable("automation_usage_interval");
+                    b.ToTable("automation_usage_interval", (string)null);
+                });
+
+            modelBuilder.Entity("SteamApp.Domain.Entities.DailyFeatureCount", b =>
+                {
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<long>("BatchOpens")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("SelectionOpens")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Day");
+
+                    b.ToTable("DailyFeatureCounts");
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.FeedbackRequest", b =>
@@ -654,7 +670,7 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UserId", "Status");
 
-                    b.ToTable("feedback_request");
+                    b.ToTable("feedback_request", (string)null);
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.FeedbackRequestHistory", b =>
@@ -737,7 +753,7 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UserId", "FeedbackRequestId", "CreatedAtUtc");
 
-                    b.ToTable("feedback_request_history");
+                    b.ToTable("feedback_request_history", (string)null);
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.Game", b =>
@@ -778,7 +794,7 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("game");
+                    b.ToTable("game", (string)null);
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.GameAddOn", b =>
@@ -806,7 +822,7 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("GameId");
 
-                    b.ToTable("game_add_on");
+                    b.ToTable("game_add_on", (string)null);
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.GameUrl", b =>
@@ -881,7 +897,7 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("game_url");
+                    b.ToTable("game_url", (string)null);
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.GameUrlPixels", b =>
@@ -898,7 +914,7 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("GameUrlId");
 
-                    b.ToTable("game_url_pixels");
+                    b.ToTable("game_url_pixels", (string)null);
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.GameUrlProductStockHistory", b =>
@@ -944,7 +960,30 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UserId", "ProductId", "GameUrlId", "CreatedAtUtc");
 
-                    b.ToTable("game_url_product_stock_history");
+                    b.ToTable("game_url_product_stock_history", (string)null);
+                });
+
+            modelBuilder.Entity("SteamApp.Domain.Entities.GameUrlProducts", b =>
+                {
+                    b.Property<long>("ProductId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("product_id");
+
+                    b.Property<long>("GameUrlId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("game_url_id");
+
+                    b.Property<int>("CurrentStock")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0)
+                        .HasColumnName("current_stock");
+
+                    b.HasKey("ProductId", "GameUrlId");
+
+                    b.HasIndex("GameUrlId");
+
+                    b.ToTable("game_url_products", (string)null);
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.InventoryChange", b =>
@@ -990,30 +1029,7 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UserId", "ProductId", "GameUrlId", "Id");
 
-                    b.ToTable("inventory_change");
-                });
-
-            modelBuilder.Entity("SteamApp.Domain.Entities.GameUrlProducts", b =>
-                {
-                    b.Property<long>("ProductId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("product_id");
-
-                    b.Property<long>("GameUrlId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("game_url_id");
-
-                    b.Property<int>("CurrentStock")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int")
-                        .HasDefaultValue(0)
-                        .HasColumnName("current_stock");
-
-                    b.HasKey("ProductId", "GameUrlId");
-
-                    b.HasIndex("GameUrlId");
-
-                    b.ToTable("game_url_products");
+                    b.ToTable("inventory_change", (string)null);
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.ItemGroup", b =>
@@ -1050,64 +1066,7 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("[user_id] IS NOT NULL");
 
-                    b.ToTable("item_group");
-                });
-
-            modelBuilder.Entity("SteamApp.Domain.Entities.ManualCheckConditionOperator", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasColumnName("id");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)")
-                        .HasColumnName("name");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("manual_check_condition_operator");
-
-                    b.HasData(
-                        new
-                        {
-                            Id = 1L,
-                            Name = "AND"
-                        },
-                        new
-                        {
-                            Id = 2L,
-                            Name = "OR"
-                        },
-                        new
-                        {
-                            Id = 3L,
-                            Name = "AND NOT"
-                        },
-                        new
-                        {
-                            Id = 4L,
-                            Name = "OR NOT"
-                        },
-                        new
-                        {
-                            Id = 5L,
-                            Name = "XOR"
-                        },
-                        new
-                        {
-                            Id = 6L,
-                            Name = "NAND"
-                        },
-                        new
-                        {
-                            Id = 7L,
-                            Name = "NOR"
-                        });
+                    b.ToTable("item_group", (string)null);
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.ManualCheckCombination", b =>
@@ -1146,7 +1105,64 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UserId", "GameId");
 
-                    b.ToTable("manual_check_combination");
+                    b.ToTable("manual_check_combination", (string)null);
+                });
+
+            modelBuilder.Entity("SteamApp.Domain.Entities.ManualCheckConditionOperator", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("manual_check_condition_operator", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1L,
+                            Name = "AND"
+                        },
+                        new
+                        {
+                            Id = 2L,
+                            Name = "OR"
+                        },
+                        new
+                        {
+                            Id = 3L,
+                            Name = "AND NOT"
+                        },
+                        new
+                        {
+                            Id = 4L,
+                            Name = "OR NOT"
+                        },
+                        new
+                        {
+                            Id = 5L,
+                            Name = "XOR"
+                        },
+                        new
+                        {
+                            Id = 6L,
+                            Name = "NAND"
+                        },
+                        new
+                        {
+                            Id = 7L,
+                            Name = "NOR"
+                        });
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.ManualCheckCriterion", b =>
@@ -1284,7 +1300,7 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("[user_id] IS NOT NULL");
 
-                    b.ToTable("manual_check_preset");
+                    b.ToTable("manual_check_preset", (string)null);
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.ManualCheckPresetGameUrl", b =>
@@ -1301,7 +1317,7 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("GameUrlId");
 
-                    b.ToTable("manual_check_preset_game_url");
+                    b.ToTable("manual_check_preset_game_url", (string)null);
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.ManualCheckRun", b =>
@@ -1320,6 +1336,9 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
                     b.Property<int>("CheckedProducts")
                         .HasColumnType("int")
                         .HasColumnName("checked_products");
+
+                    b.Property<int>("ClaimedProducts")
+                        .HasColumnType("int");
 
                     b.Property<DateTime?>("CompletedAtUtc")
                         .HasColumnType("datetime2")
@@ -1382,6 +1401,9 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(max)")
                         .HasColumnName("setup_json");
 
+                    b.Property<int>("SkippedProducts")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("StartedAtUtc")
                         .HasColumnType("datetime2")
                         .HasColumnName("started_at_utc");
@@ -1417,7 +1439,7 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UserId", "Status");
 
-                    b.ToTable("manual_check_run");
+                    b.ToTable("manual_check_run", (string)null);
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.Pixel", b =>
@@ -1465,7 +1487,7 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("pixel");
+                    b.ToTable("pixel", (string)null);
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.Product", b =>
@@ -1504,7 +1526,30 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("product");
+                    b.ToTable("product", (string)null);
+                });
+
+            modelBuilder.Entity("SteamApp.Domain.Entities.ProductExclusion", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<long>("GameUrlId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ProductId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("IsQueue")
+                        .HasColumnType("bit");
+
+                    b.Property<long>("RunId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("UserId", "GameUrlId", "ProductId", "IsQueue", "RunId");
+
+                    b.ToTable("ProductExclusions");
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.ProductFavorite", b =>
@@ -1522,7 +1567,24 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ProductId");
 
-                    b.ToTable("product_favorite");
+                    b.ToTable("product_favorite", (string)null);
+                });
+
+            modelBuilder.Entity("SteamApp.Domain.Entities.ProductTags", b =>
+                {
+                    b.Property<long>("ProductId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("product_id");
+
+                    b.Property<long>("TagId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("tag_id");
+
+                    b.HasKey("ProductId", "TagId");
+
+                    b.HasIndex("TagId");
+
+                    b.ToTable("product_tags", (string)null);
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.ProductVote", b =>
@@ -1544,27 +1606,10 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ProductId");
 
-                    b.ToTable("product_vote", t =>
+                    b.ToTable("product_vote", null, t =>
                         {
                             t.HasCheckConstraint("CK_product_vote_score", "[score] BETWEEN 1 AND 10");
                         });
-                });
-
-            modelBuilder.Entity("SteamApp.Domain.Entities.ProductTags", b =>
-                {
-                    b.Property<long>("ProductId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("product_id");
-
-                    b.Property<long>("TagId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("tag_id");
-
-                    b.HasKey("ProductId", "TagId");
-
-                    b.HasIndex("TagId");
-
-                    b.ToTable("product_tags");
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.ScrapingMode", b =>
@@ -1583,7 +1628,7 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("scraping_mode");
+                    b.ToTable("scraping_mode", (string)null);
 
                     b.HasData(
                         new
@@ -1635,7 +1680,7 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UserId", "ExpiresAtUtc");
 
-                    b.ToTable("session_presence_lease");
+                    b.ToTable("session_presence_lease", (string)null);
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.Tag", b =>
@@ -1676,7 +1721,7 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("tag");
+                    b.ToTable("tag", (string)null);
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.WatchList", b =>
@@ -1729,7 +1774,7 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("watch_list");
+                    b.ToTable("watch_list", (string)null);
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.WishList", b =>
@@ -1768,7 +1813,7 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("wish_list");
+                    b.ToTable("wish_list", (string)null);
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.WishListCheckHistory", b =>
@@ -1851,7 +1896,7 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UserId", "WishListId", "StartedAtUtc");
 
-                    b.ToTable("wish_list_check_history");
+                    b.ToTable("wish_list_check_history", (string)null);
                 });
 
             modelBuilder.Entity("SteamApp.Infrastructure.Identity.ApplicationUser", b =>
@@ -2285,14 +2330,8 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
                     b.Navigation("Game");
                 });
 
-            modelBuilder.Entity("SteamApp.Domain.Entities.ProductFavorite", b =>
+            modelBuilder.Entity("SteamApp.Domain.Entities.ProductExclusion", b =>
                 {
-                    b.HasOne("SteamApp.Domain.Entities.Product", null)
-                        .WithMany("Favorites")
-                        .HasForeignKey("ProductId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
                     b.HasOne("SteamApp.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
@@ -2300,10 +2339,10 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("SteamApp.Domain.Entities.ProductVote", b =>
+            modelBuilder.Entity("SteamApp.Domain.Entities.ProductFavorite", b =>
                 {
                     b.HasOne("SteamApp.Domain.Entities.Product", null)
-                        .WithMany("Votes")
+                        .WithMany("Favorites")
                         .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -2332,6 +2371,21 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
                     b.Navigation("Product");
 
                     b.Navigation("Tag");
+                });
+
+            modelBuilder.Entity("SteamApp.Domain.Entities.ProductVote", b =>
+                {
+                    b.HasOne("SteamApp.Domain.Entities.Product", null)
+                        .WithMany("Votes")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SteamApp.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("SteamApp.Domain.Entities.Tag", b =>
@@ -2488,11 +2542,11 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
                 {
                     b.Navigation("Favorites");
 
-                    b.Navigation("Votes");
-
                     b.Navigation("GameUrlsProducts");
 
                     b.Navigation("ProductTags");
+
+                    b.Navigation("Votes");
 
                     b.Navigation("WatchLists");
                 });

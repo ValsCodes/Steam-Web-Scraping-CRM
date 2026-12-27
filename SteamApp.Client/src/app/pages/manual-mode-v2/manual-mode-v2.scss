@@ -1,6 +1,47 @@
 @use '../../../scss/variables' as *;
 @use '../../../scss/mixins' as *;
 
+:host {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.batch-toolbar,
+.batch-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+
+.batch-controls {
+  align-items: flex-end;
+  padding: 1rem;
+  background: #f8fafc;
+  border-block: 1px solid #e2e8f0;
+
+  input[type='number'] { width: 6rem; }
+  label[for='manual-mode-open-in-steam'] { min-height: 2.5rem; }
+  button { margin: 0; min-height: 2.5rem; white-space: normal; }
+}
+
+main, aside, details, section, fieldset {
+  min-width: 0;
+}
+
+details > summary { line-height: 1.5; }
+main button, aside button { max-width: 100%; white-space: normal; }
+main input, aside input, select { box-sizing: border-box; max-width: 100%; }
+
+@media (max-width: 640px) {
+  .batch-controls > div:has(.grid) { width: 100%; }
+  .batch-controls .grid button { padding-inline: .25rem; }
+  main .sticky { position: static; }
+  main .grid > div { min-width: 0; }
+}
+
+
 .container {
   display: flex;
   flex-direction: column;

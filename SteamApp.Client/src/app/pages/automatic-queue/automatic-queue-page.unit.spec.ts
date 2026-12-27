@@ -147,7 +147,7 @@ describe('AutomaticQueuePage', () => {
 
     expect(service.createDefinition).toHaveBeenCalledBefore(service.startRun);
     expect(service.createDefinition).toHaveBeenCalledWith(jasmine.objectContaining({ name: 'Nightly checks' }));
-    expect(service.startRun).toHaveBeenCalledOnceWith(definition.id);
+    expect(service.startRun).toHaveBeenCalledOnceWith(definition.id, false);
     expect(component.selectedRun()?.id).toBe(run.id);
     expect(component.successMessage).toBe('Queue started.');
   });

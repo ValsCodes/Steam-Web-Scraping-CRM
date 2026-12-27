@@ -198,7 +198,7 @@ describe('GameUrlForm item groups', () => {
     expect(fixture.nativeElement.querySelector('.relation-empty').textContent).toContain('No products available');
   });
 
-  it('renders the Game URL product selector expanded and allows it to collapse', async () => {
+  it('renders the Product List product selector expanded and allows it to collapse', async () => {
     const { component, fixture } = await setup(undefined, [
       product(1, 'Rocket'),
       product(2, 'Scattergun'),
@@ -210,7 +210,7 @@ describe('GameUrlForm item groups', () => {
     const section: HTMLDetailsElement = fixture.nativeElement.querySelector('.product-relation-section');
     const summary: HTMLElement = section.querySelector('.product-relation-summary')!;
     expect(section.open).toBeTrue();
-    expect(summary.textContent).toContain('Products for this Game URL');
+    expect(summary.textContent).toContain('Products for this Product List');
     expect(summary.textContent).toContain('1 selected · 2 available');
 
     section.open = false;

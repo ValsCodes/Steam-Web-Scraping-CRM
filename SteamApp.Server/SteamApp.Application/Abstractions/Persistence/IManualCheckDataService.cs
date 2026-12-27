@@ -7,6 +7,12 @@ namespace SteamApp.Application.Abstractions.Persistence;
 
 public interface IManualCheckDataService
 {
+    Task<bool> ClaimAndSkipAsync(long runId, int index, long productId, CancellationToken cancellationToken);
+    Task<List<PendingProduct>> PendingAsync(string userId, long id, bool isQueue, CancellationToken cancellationToken);
+    Task<bool> SkipAsync(string userId, long id, bool isQueue, long listId, long productId, bool persistent, CancellationToken cancellationToken);
+    Task<List<long>> ExclusionsAsync(string userId, long listId, CancellationToken cancellationToken);
+    Task RestoreAsync(string userId, long listId, long productId, CancellationToken cancellationToken);
+
     Task<List<ManualCheckCombinationDto>> GetCombinationsAsync(string userId, long gameId, CancellationToken cancellationToken);
     Task<ManualCheckCombinationDto> SaveCombinationAsync(string userId, ManualCheckCombinationDto input, CancellationToken cancellationToken);
     Task<List<long>> GetFavoriteProductIdsAsync(string userId, long gameUrlId, CancellationToken cancellationToken);

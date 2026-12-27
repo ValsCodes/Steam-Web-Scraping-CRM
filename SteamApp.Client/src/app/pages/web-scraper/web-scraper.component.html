@@ -2,7 +2,7 @@
     <header class="mb-6">
         <h1 class="text-2xl font-semibold text-gray-700">Web Scraper</h1>
         <p class="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
-            Run configured scraping workflows against a Game URL, review results, and export the current data slice.
+            Run configured scraping workflows against a Product List, review results, and export the current data slice.
         </p>
     </header>
 
@@ -40,10 +40,10 @@
                         </div>
 
                         <div>
-                            <label for="web-scraper-game-url-id" class="mb-1 block text-sm font-medium text-slate-700">Game URL</label>
+                            <label for="web-scraper-game-url-id" class="mb-1 block text-sm font-medium text-slate-700">Product List</label>
                             <select id="web-scraper-game-url-id" name="webScraperGameUrlId" class="w-full rounded border border-slate-300 px-3 py-2"
                                 [formControl]="gameUrlIdControl">
-                                <option [ngValue]="null">Select Game URL</option>
+                                <option [ngValue]="null">Select Product List</option>
                                 @for (url of gameUrlsFiltered(); track url.id) {
                                 <option [ngValue]="url.id">{{ url.name || url.partialUrl || 'Unnamed URL' }}</option>
                                 }

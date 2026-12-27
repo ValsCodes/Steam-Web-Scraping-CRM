@@ -11,6 +11,8 @@ namespace SteamApp.Infrastructure.Persistence;
 public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
     : IdentityDbContext<ApplicationUser, IdentityRole, string>(options)
 {
+    public DbSet<ProductExclusion> ProductExclusions { get; set; }
+    public DbSet<DailyFeatureCount> DailyFeatureCounts { get; set; }
     public DbSet<Game> Games { get; set; }
     public DbSet<GameUrl> GameUrls { get; set; }
     public DbSet<Product> Products { get; set; }
@@ -49,6 +51,13 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<DailyFeatureCount>().HasKey(x => x.Day);
+        modelBuilder.Entity<ProductExclusion>(entity =>
+        {
+            entity.HasKey(x => new { x.UserId, x.GameUrlId, x.ProductId, x.IsQueue, x.RunId });
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
 
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
 

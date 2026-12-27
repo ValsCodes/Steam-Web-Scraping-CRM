@@ -171,7 +171,7 @@ public class SteamController(
             cancellationToken);
         if (gameUrl is null)
         {
-            return NotFound("Original Game URL no longer exists.");
+            return NotFound("Original Product List no longer exists.");
         }
 
         try
@@ -255,7 +255,7 @@ public class SteamController(
             cancellationToken);
         if (gameUrl is null)
         {
-            return NotFound("Original Game URL no longer exists.");
+            return NotFound("Original Product List no longer exists.");
         }
 
         return await QueueScrapeForGameUrlAsync(
