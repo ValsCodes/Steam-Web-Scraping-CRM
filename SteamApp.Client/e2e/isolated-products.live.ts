@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { rmSync, writeFileSync } from 'node:fs';
 import type { AutomaticQueueRun } from '../src/app/models/automatic-queue.model';
 import type { ManualCheckRunDetail } from '../src/app/models/manual-check.model';
@@ -32,7 +32,7 @@ async function startSelected(page: Page, start: Locator, path: RegExp, once: boo
   return (await accepted.json()).runId;
 }
 
-test('skips and saved exclusions across manual runs and repeated queue blocks', async ({ page, context }) => {
+async function signInFixture(page: Page, context: BrowserContext) {
   const api = process.env['STEAMAPP_FIXTURE_API'];
   const gate = process.env['STEAMAPP_FIXTURE_GATE'];
   const username = process.env['STEAMAPP_FIXTURE_NAME'];
@@ -41,6 +41,7 @@ test('skips and saved exclusions across manual runs and repeated queue blocks', 
     throw new Error('Start this workflow from PendingProductBrowserTests.');
   }
 
+  page.setDefaultTimeout(15_000);
   const failures: string[] = [];
   page.on('console', message => {
     if (message.type() === 'error') failures.push('Browser console error');
@@ -65,14 +66,6 @@ test('skips and saved exclusions across manual runs and repeated queue blocks', 
 
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const navigate = (name: string) => page.getByRole('link', { name, exact: true }).first().click();
-  const pending = page.getByText('Pending products', { exact: true });
-  const product = (name: string) => page.locator('details .item').filter({ hasText: name });
-  const temporary = product('Sample wrench');
-  const persistent = product('Sample clamp');
-  const skip = 'Skip this run';
-  const exclude = 'Exclude until restored';
-  const restore = 'Restore for future runs';
-
   await page.goto('/login');
   await page.getByLabel('Email or username').fill(username);
   await page.getByLabel('Password', { exact: true }).fill(password);
@@ -90,6 +83,19 @@ test('skips and saved exclusions across manual runs and repeated queue blocks', 
     expect(result.status(), path).toBe(200);
     return result.json();
   };
+  return { button, navigate, read, gate, failures };
+}
+
+test('skips and saved exclusions across manual runs and repeated queue blocks', async ({ page, context }) => {
+  const { button, navigate, read, gate, failures } = await signInFixture(page, context);
+  const pending = page.getByText('Queue · Pending and skipped', { exact: true });
+  const product = (name: string) => page.locator('details .item').filter({ hasText: name });
+  const temporary = product('Sample wrench');
+  const persistent = product('Sample clamp');
+  const skip = 'Skip for this run';
+  const exclude = 'Exclude until restored';
+  const restore = 'Remove saved exclusion';
+
   const saved = () => read<number[]>('manual-checks/exclusions/1');
   const savePersistent = async () => {
     await persistent.getByRole('button', { name: exclude }).click();
@@ -99,7 +105,7 @@ test('skips and saved exclusions across manual runs and repeated queue blocks', 
 
   try {
     await test.step('Skip, exclude and restore while paused, then resume', async () => {
-      await navigate('Manual Checks');
+      await navigate('Product Scanner');
       await expect(button('History')).toBeVisible();
       if (!await pending.count()) {
         await button('History').click();
@@ -107,14 +113,16 @@ test('skips and saved exclusions across manual runs and repeated queue blocks', 
       }
       await pending.click();
       await temporary.getByRole('button', { name: skip }).click();
-      await expect(temporary.getByText('Skipped for this run')).toBeVisible();
+      await expect(temporary.getByText('Skipped', { exact: true })).toBeVisible();
       expect(await saved()).toEqual([]);
+      await temporary.getByRole('button', { name: 'Requeue' }).click();
+      await expect(temporary.getByRole('button', { name: skip })).toBeEnabled();
       await temporary.getByRole('button', { name: exclude }).click();
       await expect(temporary.getByRole('button', { name: restore })).toBeVisible();
       expect(await saved()).toEqual([3]);
       await temporary.getByRole('button', { name: restore }).click();
-      await expect(temporary.getByRole('button', { name: exclude })).toBeVisible();
-      await expect(temporary.getByText('Skipped for this run')).toBeVisible();
+      await expect(temporary.getByRole('button', { name: 'Requeue' })).toBeEnabled();
+      await expect(temporary.getByText('Skipped', { exact: true })).toBeVisible();
       expect(await saved()).toEqual([]);
       await savePersistent();
 
@@ -135,12 +143,12 @@ test('skips and saved exclusions across manual runs and repeated queue blocks', 
     for (const once of [true, false]) {
       await test.step(once ? 'Check the manual selection once' : 'Apply saved exclusions to the next check', async () => {
         await navigate('Home');
-        await navigate('Manual Checks');
+        await navigate('Product Scanner');
         await page.getByRole('combobox', { name: 'Game', exact: true }).selectOption({ index: 1 });
         await page.getByRole('combobox', { name: 'Product List' }).selectOption({ index: 1 });
-        await button('Load Products').click();
-        await page.getByRole('checkbox', { name: 'Select All', exact: true }).check();
-        await button('Check selected (3)').click();
+        await button('Load products').click();
+        await page.getByRole('checkbox', { name: 'Select all matches', exact: true }).check();
+        await button('Run selected (3)').click();
         const dialog = page.getByRole('dialog');
         await dialog.locator('select[name="manualCheckPreset"]').selectOption({ label: 'Fixture preset' });
         const start = dialog.getByRole('button', { name: 'Start check', exact: true });
@@ -177,10 +185,10 @@ test('skips and saved exclusions across manual runs and repeated queue blocks', 
       const id = await launch(false);
       await pending.click();
       await persistent.getByRole('button', { name: restore }).click();
-      await expect(persistent.getByRole('button', { name: skip })).toBeVisible();
+      await expect(persistent.getByRole('button', { name: skip })).toBeEnabled();
       expect(await saved()).toEqual([]);
       await temporary.getByRole('button', { name: skip }).click();
-      await expect(temporary.getByText('Skipped for this run')).toBeVisible();
+      await expect(temporary.getByText('Skipped', { exact: true })).toBeVisible();
       expect(await saved()).toEqual([]);
       await savePersistent();
       writeFileSync(gate, 'ready', { flag: 'wx' });
@@ -196,6 +204,54 @@ test('skips and saved exclusions across manual runs and repeated queue blocks', 
     if (failures.length) {
       await test.info().attach('browser-errors', { body: failures.join('\n'), contentType: 'text/plain' });
     }
-    expect(failures).toEqual([]);
   }
+  expect(failures).toEqual([]);
+});
+
+test('personal order survives reload and updates the active queue', async ({ page, context }) => {
+  const { navigate, read, gate, failures } = await signInFixture(page, context);
+  await navigate('Automatic Queue');
+  const run = page.getByRole('button', { name: /^Run$|play_arrowRun/ });
+  await page.getByRole('button', { name: /Isolated check/ }).click();
+  const started = page.waitForResponse(r => r.request().method() === 'POST' &&
+    /^\/api\/automatic-check-queues\/\d+\/runs$/.test(new URL(r.url()).pathname));
+  await run.click();
+  const response = await started;
+  expect(response.status()).toBe(202);
+  const runPath = 'automatic-check-queues/runs/' + (await response.json()).runId;
+  await expect(page.locator('.queue-block__state').first()).toHaveText('Running');
+
+  const scanner = await context.newPage();
+  const loadCards = async () => {
+    await scanner.getByRole('combobox', { name: 'Game', exact: true }).selectOption({ index: 1 });
+    await scanner.getByRole('combobox', { name: 'Product List' }).selectOption({ index: 1 });
+    await scanner.getByRole('button', { name: 'Load products', exact: true }).click();
+  };
+  await scanner.goto('/manual-checks');
+  await loadCards();
+  const names = scanner.locator('[data-card-index] strong').filter({ hasText: /^\s*\d+\. / });
+  await expect(names).toHaveText(['1. Rocket Launcher', '2. Sample wrench', '3. Sample clamp']);
+  const save = scanner.waitForResponse(r => r.request().method() === 'PUT' &&
+    new URL(r.url()).pathname === '/api/game-url-products/1/order');
+  await scanner.getByRole('button', { name: 'Move Sample clamp', exact: true }).click();
+  await scanner.getByRole('dialog', { name: 'Move product' }).getByRole('button', { name: 'Top' }).click();
+  expect((await save).ok()).toBe(true);
+  await scanner.reload();
+  await loadCards();
+  await expect(names).toHaveText(['1. Sample clamp', '2. Rocket Launcher', '3. Sample wrench']);
+  await scanner.close();
+  await expect(page.locator('.queue-block__state').first()).toHaveText('Running');
+  const completion = completed<AutomaticQueueRun>(page, runPath);
+  writeFileSync(gate, 'ready', { flag: 'wx' });
+  const finished = await completion;
+  expect(finished.blocks).toHaveLength(2);
+  const processed: number[][] = [];
+  for (const block of finished.blocks) {
+    expect(block.skippedProducts).toBe(0);
+    const child = await read<ManualCheckRunDetail>('manual-checks/runs/' + block.manualCheckRunId);
+    expect(child.skippedProducts).toBe(0);
+    processed.push(child.results.productTraces.map(item => item.productId));
+  }
+  expect(processed).toEqual([[1, 4, 3], [4, 1, 3]]);
+  expect(failures).toEqual([]);
 });

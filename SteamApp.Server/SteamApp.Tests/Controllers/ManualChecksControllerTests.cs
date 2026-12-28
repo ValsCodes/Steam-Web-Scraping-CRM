@@ -135,6 +135,75 @@ public sealed class ManualChecksControllerTests
     }
 
     [Test]
+    public async Task CreateRun_MemberWithAssignedGlobalPreset_EnqueuesSelectedProducts()
+    {
+        var data = new Mock<IManualCheckDataService>();
+        var queue = new Mock<IManualCheckQueue>();
+        var controller = Controller(data, queue);
+        var assigned = new ManualCheckPresetDto
+        {
+            Id = 8,
+            Scope = "global",
+            GameUrlIds = [10],
+            CanRun = true
+        };
+        data.Setup(x => x.GetPresetsAsync("test-user", 1, 10, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([assigned]);
+        data.Setup(x => x.GetPresetsAsync("test-user", null, 10, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([assigned]);
+        data.Setup(x => x.CreateRunAsync(
+                "test-user", 10, 8, null, false,
+                It.Is<IReadOnlyList<long>?>(ids => ids != null && ids.SequenceEqual(new long[] { 1, 2, 3 })),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Summary(77));
+        queue.Setup(x => x.EnqueueAsync(77, It.IsAny<CancellationToken>())).Returns(ValueTask.CompletedTask);
+
+        var response = (OkObjectResult)await controller.GetPresets(1, 10);
+        var preset = ((IReadOnlyList<ManualCheckPresetDto>)response.Value!).Single();
+        var result = await controller.CreateRun(new ManualCheckRunRequestDto
+        {
+            GameUrlId = 10,
+            PresetId = preset.Id,
+            ProductIds = [1, 2, 3]
+        });
+
+        Assert.That(result, Is.TypeOf<AcceptedAtActionResult>());
+        queue.Verify(x => x.EnqueueAsync(77, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task Member_CannotUsePersonalUnassignedOrWrongListPresets()
+    {
+        var data = new Mock<IManualCheckDataService>();
+        var queue = new Mock<IManualCheckQueue>();
+        var controller = Controller(data, queue);
+        data.Setup(x => x.GetPresetsAsync("test-user", 440, 8, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([
+                new ManualCheckPresetDto { Id = 1, Scope = "personal", GameUrlIds = [8] },
+                new ManualCheckPresetDto { Id = 2, Scope = "global", GameUrlIds = [] },
+                new ManualCheckPresetDto { Id = 3, Scope = "global", GameUrlIds = [9] }
+            ]);
+        var response = (OkObjectResult)await controller.GetPresets(440, 8);
+        Assert.That((IReadOnlyList<ManualCheckPresetDto>)response.Value!, Is.Empty);
+
+        data.Setup(x => x.GetPresetsAsync("test-user", null, 8, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new ManualCheckPresetDto { Id = 1, Scope = "personal", GameUrlIds = [8] }]);
+        var single = await controller.CreateRun(new ManualCheckRunRequestDto { GameUrlId = 8, PresetId = 1 });
+        var combined = await controller.CreateRun(new ManualCheckRunRequestDto
+        {
+            GameUrlId = 8,
+            PresetCombination = new ManualCheckPresetCombinationWriteDto
+            {
+                ListingLimit = 10,
+                Terms = [new ManualCheckPresetCombinationTermWriteDto { PresetId = 3 }]
+            }
+        });
+        Assert.That((single as ObjectResult)?.StatusCode, Is.EqualTo(409));
+        Assert.That((combined as ObjectResult)?.StatusCode, Is.EqualTo(409));
+        queue.VerifyNoOtherCalls();
+    }
+
+    [Test]
     public async Task CreateRun_UserOverrides_RejectsBeforeCreatingOrEnqueuing()
     {
         var data = new Mock<IManualCheckDataService>();
@@ -162,6 +231,12 @@ public sealed class ManualChecksControllerTests
     {
         var data = new Mock<IManualCheckDataService>();
         var queue = new Mock<IManualCheckQueue>();
+        data.Setup(x => x.UserOwnsGameUrlAsync("test-user", 8, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        data.Setup(x => x.GetPresetsAsync("test-user", null, 8, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([
+                new ManualCheckPresetDto { Id = 4, Scope = "global", GameUrlIds = [8] },
+                new ManualCheckPresetDto { Id = 5, Scope = "global", GameUrlIds = [8] }
+            ]);
         var combination = new ManualCheckPresetCombinationWriteDto
         {
             ListingLimit = 10,
@@ -364,6 +439,8 @@ public sealed class ManualChecksControllerTests
             {
                 Id = 9,
                 GameId = 440,
+                Scope = "global",
+                GameUrlIds = [8],
                 CanEdit = true,
                 CanClone = true,
                 Criteria = [new ManualCheckCriterionDto { ValueContains = "Restricted" }]

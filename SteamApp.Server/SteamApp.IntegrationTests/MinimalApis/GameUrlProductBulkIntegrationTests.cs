@@ -14,6 +14,84 @@ namespace SteamApp.IntegrationTests.MinimalApis;
 public sealed class GameUrlProductBulkIntegrationTests
 {
     [Test]
+    public async Task GetList_MultipleTagsAndVotes_ReturnsOneCardWithPersonalStockAndScore()
+    {
+        using var factory = new SteamAppFactory();
+        using var client = factory.CreateAuthenticatedClient();
+        await factory.ResetDatabaseAsync();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        db.Users.Add(new ApplicationUser { Id = "other" });
+        db.Tags.Add(new Tag { Id = 3, GameId = 1, ItemGroupId = 1, Name = "Secondary", IsActive = true });
+        db.ProductTags.Add(new ProductTags { ProductId = 1, TagId = 3 });
+        db.ProductVotes.AddRange(
+            new ProductVote { UserId = IntegrationSeed.UserId, ProductId = 1, Score = 4 },
+            new ProductVote { UserId = "other", ProductId = 1, Score = 9 });
+        db.InventoryChanges.AddRange(
+            new InventoryChange { UserId = IntegrationSeed.UserId, ProductId = 1, GameUrlId = 1, NewStock = 6 },
+            new InventoryChange { UserId = "other", ProductId = 1, GameUrlId = 1, NewStock = 15 });
+        await db.SaveChangesAsync();
+
+        var rows = await client.GetFromJsonAsync<System.Text.Json.JsonElement[]>("/api/game-url-products/1");
+        var card = rows!.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(card.GetProperty("tags").EnumerateArray().Select(x => x.GetString()), Is.EquivalentTo(new[] { "Primary", "Secondary" }));
+            Assert.That(card.GetProperty("communityAverage").GetDouble(), Is.EqualTo(6.5));
+            Assert.That(card.GetProperty("voteCount").GetInt32(), Is.EqualTo(2));
+            Assert.That(card.GetProperty("myScore").GetInt32(), Is.EqualTo(4));
+            Assert.That(card.GetProperty("currentStock").GetInt32(), Is.EqualTo(6));
+        });
+    }
+
+    [Test]
+    public async Task Order_PersonalMove_SurvivesReloadAndRejectsStaleOrder()
+    {
+        using var factory = new SteamAppFactory();
+        using var client = factory.CreateAuthenticatedClient();
+        await factory.ResetDatabaseAsync();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        db.Products.Add(new Product { Id = 3, GameId = 1, Name = "Another", IsActive = true });
+        db.GameUrlsProducts.Add(new GameUrlProducts { ProductId = 3, GameUrlId = 1 });
+        await db.SaveChangesAsync();
+
+        const string url = "/api/game-url-products/1/order";
+        var move = new MoveProductDto(3, 1, [1, 3]);
+        var response = await client.PutAsJsonAsync(url, move);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        var stale = await client.PutAsJsonAsync(url, move);
+        Assert.That(stale.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        var rows = await client.GetFromJsonAsync<GameUrlProductDto[]>("/api/game-url-products/1");
+        Assert.That(rows!.Select(row => row.ProductId), Is.EqualTo(new long[] { 3, 1 }));
+        Assert.That(await db.ProductListOrders.CountAsync(), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task BulkTags_MixedGamesAndDuplicateIds_PreservesExistingAssignments()
+    {
+        using var factory = new SteamAppFactory();
+        using var client = factory.CreateAuthenticatedClient();
+        await factory.ResetDatabaseAsync();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        db.Tags.Add(new Tag { Id = 3, GameId = 1, ItemGroupId = 1, Name = "Secondary", IsActive = true });
+        await db.SaveChangesAsync();
+
+        const string url = "/api/product-tags/bulk";
+        var invalid = await client.PutAsJsonAsync(url, new { gameId = 1, productIds = new[] { 1, 2 }, tagIds = new[] { 3 }, remove = false });
+        Assert.That(invalid.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        Assert.That(await db.ProductTags.CountAsync(), Is.EqualTo(1));
+        foreach (var remove in new[] { false, false, true, true })
+        {
+            var response = await client.PutAsJsonAsync(url, new { gameId = 1, productIds = new[] { 1, 1 }, tagIds = new[] { 3, 3 }, remove });
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+            var ids = await db.ProductTags.Where(row => row.ProductId == 1).Select(row => row.TagId).Order().ToListAsync();
+            Assert.That(ids, Is.EqualTo(remove ? new long[] { 1 } : new long[] { 1, 3 }));
+        }
+    }
+
+    [Test]
     public async Task Favorites_SingleProductToggle_UsesTrackedWritesOnlyForChanges()
     {
         using var factory = new SteamAppFactory();
@@ -130,6 +208,11 @@ public sealed class GameUrlProductBulkIntegrationTests
             new GameUrlProductBulkSyncDto { ProductIds = productIds });
         var retry = await client.PutAsJsonAsync("/api/game-url-products/1/bulk",
             new GameUrlProductBulkSyncDto { ProductIds = productIds.Concat(new long[] { 1, 10 }).ToArray() });
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        var cards = await client.GetFromJsonAsync<GameUrlProductDto[]>("/api/game-url-products/1");
+        TestContext.Progress.WriteLine($"Scanner: {cards!.Length} products in {timer.ElapsedMilliseconds} ms (isolated HTTP and deserialization).");
+        Assert.That(cards.Select(card => card.ProductId), Is.EqualTo(productIds));
+
         using var verifyScope = factory.Services.CreateScope();
         var verify = verifyScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var relations = await verify.GameUrlsProducts.Where(x => x.GameUrlId == 1).ToListAsync();

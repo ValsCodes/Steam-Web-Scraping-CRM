@@ -31,6 +31,16 @@ public sealed partial class ManualCheckDataService
         }
     }
 
+    private static void ApplyPersonalOrder(ManualCheckSetupDto setup, int cursor, Guid revision, string order)
+    {
+        var ids = JsonConvert.DeserializeObject<long[]>(order) ?? [];
+        var positions = ids.Select((id, rank) => (id, rank)).ToDictionary(x => x.id, x => x.rank);
+        setup.Products = setup.Products.Take(cursor)
+            .Concat(setup.Products.Skip(cursor).OrderBy(x => positions.GetValueOrDefault(x.ProductId, int.MaxValue)))
+            .ToList();
+        setup.ProductOrderRevision = revision;
+    }
+
     public async Task<bool> ClaimAndSkipAsync(long runId, int index, ManualCheckSetupDto setup, CancellationToken cancellationToken)
     {
         await using var db = dbContextFactory.CreateDbContext();
@@ -38,13 +48,23 @@ public sealed partial class ManualCheckDataService
         {
             db.ChangeTracker.Clear();
             await using var transaction = db.Database.IsRelational()
-            ? await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
-            : null;
+                ? await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
+                : null;
             var run = await db.ManualCheckRuns.SingleAsync(x => x.Id == runId, cancellationToken);
             var queueId = await db.AutomaticQueueRunBlocks.Where(x => x.ManualCheckRunId == runId)
                 .Select(x => (long?)x.AutomaticQueueRunId).SingleOrDefaultAsync(cancellationToken);
             var scopeId = queueId ?? runId;
             var snapshot = DeserializeSetup(run.SetupJson);
+            var preference = await db.ProductListOrders.AsNoTracking()
+                .Where(x => x.UserId == run.UserId && x.GameUrlId == run.GameUrlId)
+                .Select(x => new { x.Revision, Order = x.Revision == snapshot.ProductOrderRevision ? null : x.ProductIdsJson })
+                .SingleOrDefaultAsync(cancellationToken);
+            if (preference?.Order is { } order)
+            {
+                ApplyPersonalOrder(snapshot, index, preference.Revision, order);
+                run.SetupJson = JsonConvert.SerializeObject(snapshot, ContractJsonResolver.PersistenceSettings);
+            }
+
             var productId = snapshot.Products[index].ProductId;
             var overrideSaved = snapshot.CheckOnceIds?.Contains(productId) == true;
             var skip = await db.ProductExclusions.AnyAsync(x => x.UserId == run.UserId &&
@@ -117,7 +137,23 @@ public sealed partial class ManualCheckDataService
                 .Select(x => new { x.SetupJson, x.CheckedProducts, x.ClaimedProducts }).SingleOrDefaultAsync(cancellationToken);
             if (run is not null)
             {
-                setups.Add((DeserializeSetup(run.SetupJson), Math.Max(run.CheckedProducts, run.ClaimedProducts)));
+                var setup = DeserializeSetup(run.SetupJson);
+                if (run.CheckedProducts < setup.Products.Count)
+                {
+                    setups.Add((setup, Math.Max(run.CheckedProducts, run.ClaimedProducts)));
+                }
+            }
+        }
+
+        var listIds = setups.Select(step => step.Setup.GameUrlId).Distinct().ToArray();
+        var orders = await db.ProductListOrders.AsNoTracking()
+            .Where(x => x.UserId == userId && listIds.Contains(x.GameUrlId))
+            .ToDictionaryAsync(x => x.GameUrlId, cancellationToken);
+        foreach (var (setup, cursor) in setups)
+        {
+            if (orders.TryGetValue(setup.GameUrlId, out var order) && order.Revision != setup.ProductOrderRevision)
+            {
+                ApplyPersonalOrder(setup, cursor, order.Revision, order.ProductIdsJson);
             }
         }
 
@@ -128,6 +164,7 @@ public sealed partial class ManualCheckDataService
         return setups.SelectMany(step => step.Setup.Products.Skip(step.Cursor)
             .Concat(includeSkipped && step.Setup.SkippedIndexes is { } indexes
                 ? indexes.Select(index => step.Setup.Products[index])
+                    .Where(product => keys.Contains((step.Setup.GameUrlId, product.ProductId, id)))
                 : [])
             .Select(product => new PendingProduct(step.Setup.GameUrlId, step.Setup.GameUrlName,
                 product.ProductId, product.ProductName,
@@ -165,15 +202,9 @@ public sealed partial class ManualCheckDataService
             if (run is not null)
             {
                 var setup = DeserializeSetup(run.SetupJson);
-                var cursor = Math.Max(run.CheckedProducts, run.ClaimedProducts);
-                var position = setup.Products.FindIndex(cursor, x => x.ProductId == productId);
-                if (position >= 0)
-                {
-                    var product = setup.Products[position];
-                    setup.Products.RemoveAt(position);
-                    setup.Products.Add(product);
-                }
-                else if (run.CheckedProducts < setup.Products.Count && setup.SkippedIndexes is { } skipped)
+                var upcoming = await ReadPendingAsync(db, userId, id, isQueue, cancellationToken, includeSkipped: false);
+                var hasUpcomingSlot = upcoming.Any(x => x.GameUrlId == listId && x.ProductId == productId);
+                if (!hasUpcomingSlot && run.CheckedProducts < setup.Products.Count && setup.SkippedIndexes is { } skipped)
                 {
                     var previous = skipped.LastOrDefault(i => setup.Products[i].ProductId == productId, -1);
                     if (previous >= 0)

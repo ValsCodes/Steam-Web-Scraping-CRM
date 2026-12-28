@@ -23,6 +23,8 @@ public interface IManualCheckDataService
     Task<IReadOnlyList<ManualCheckPresetDto>> GetPresetsAsync(string userId, long? gameId, long? gameUrlId, CancellationToken cancellationToken);
     Task<ManualCheckPresetDto> CreatePresetAsync(ManualCheckPresetWriteDto input, CancellationToken cancellationToken);
     Task<ManualCheckPresetDto> CreatePresetAsync(string userId, ManualCheckPresetWriteDto input, CancellationToken cancellationToken);
+    Task AssignGlobalPresetsAsync(string userId, long gameUrlId, long[] presetIds, CancellationToken cancellationToken);
+
     Task<ManualCheckPresetDto> CreateGlobalPresetAsync(string administratorUserId, ManualCheckPresetWriteDto input, CancellationToken cancellationToken);
     Task<ManualCheckPresetDto> UpdatePresetAsync(long id, ManualCheckPresetWriteDto input, CancellationToken cancellationToken);
     Task<ManualCheckPresetDto> UpdatePresetAsync(string userId, long id, ManualCheckPresetWriteDto input, CancellationToken cancellationToken);

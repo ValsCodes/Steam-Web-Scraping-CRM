@@ -26,7 +26,7 @@ describe('HomePage', () => {
     const text = element.textContent ?? '';
 
     expect(text).toContain('Steam market intelligence and workflow automation');
-    expect(text).toContain('Manual Checks');
+    expect(text).toContain('Product Scanner');
     expect(text).toContain('Automated Queue');
     expect(text).toContain('preset combinations');
     expect(text).not.toContain('Web Scraper');

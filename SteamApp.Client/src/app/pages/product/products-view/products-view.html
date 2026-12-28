@@ -19,6 +19,36 @@
       </button>
 
       @if (isAdmin) {
+        <button type="button" class="button button-small-primary" (click)="openTags(tagDialog)"
+          [disabled]="!selectedProducts.size || isGridLoading" title="Select a game and products to update tags">
+          Bulk tagging ({{ selectedProducts.size }})
+        </button>
+        <dialog #tagDialog aria-labelledby="tag-title" class="tag-dialog" (cancel)="savingTags() && $event.preventDefault()">
+          <h2 id="tag-title">Bulk tagging</h2>
+          <p>{{ selectedProducts.size }} products across all Product Lists</p>
+          <fieldset [disabled]="savingTags()">
+            <legend>Action</legend>
+            <label><input type="radio" name="operation" [checked]="!removeTags" (change)="removeTags = false"> Add tags</label>
+            <label><input type="radio" name="operation" [checked]="removeTags" (change)="removeTags = true"> Remove tags</label>
+            <input type="search" aria-label="Search tags" placeholder="Search tags" [formControl]="tagSearch">
+            <div class="tag-options">
+              @for (tag of gameTagsFilter(); track tag.id) {
+                @if ((tag.name ?? '').toLowerCase().includes(tagSearch.value.trim().toLowerCase())) {
+                  <label><input type="checkbox" [checked]="selectedTags.has(tag.id)"
+                    (change)="toggleId(selectedTags, tag.id, $any($event.target).checked)"> {{ tag.name }}</label>
+                }
+              } @empty {
+                <p>No tags available for this game.</p>
+              }
+            </div>
+            <p aria-live="polite">{{ removeTags ? 'Remove' : 'Add' }} {{ selectedTags.size }} tags
+              {{ removeTags ? 'from' : 'to' }} {{ selectedProducts.size }} products</p>
+            @if (tagError()) { <p role="alert">{{ tagError() }}</p> }
+            <button type="button" class="button button-small-secondary" (click)="tagDialog.close()">Cancel</button>
+            <button type="button" class="button button-small-primary" [disabled]="!selectedTags.size"
+              (click)="applyTags(tagDialog)">{{ savingTags() ? 'Saving…' : 'Apply changes' }}</button>
+          </fieldset>
+        </dialog>
         <button class="create-button" (click)="createButtonClicked()">Create</button>
       }
     </div>
@@ -105,6 +135,18 @@
     }
 
     <table mat-table [dataSource]="dataSource" matSort class="app-data-table">
+      <ng-container matColumnDef="select">
+        <th mat-header-cell *matHeaderCellDef>
+          <input type="checkbox" aria-label="Select all filtered products" [disabled]="!gameIdControl.value || !dataSource.data.length"
+            [checked]="selectedProducts.size > 0 && selectedProducts.size === dataSource.data.length"
+            [indeterminate]="selectedProducts.size > 0 && selectedProducts.size < dataSource.data.length"
+            (change)="selectMatches($any($event.target).checked)">
+        </th>
+        <td mat-cell *matCellDef="let row">
+          <input type="checkbox" [attr.aria-label]="'Select ' + row.name" [disabled]="!gameIdControl.value"
+            [checked]="selectedProducts.has(row.id)" (change)="toggleId(selectedProducts, row.id, $any($event.target).checked)">
+        </td>
+      </ng-container>
       <ng-container matColumnDef="gameName">
         <th mat-header-cell *matHeaderCellDef mat-sort-header>Game</th>
         <td mat-cell *matCellDef="let row">{{ row.gameName || '—' }}</td>

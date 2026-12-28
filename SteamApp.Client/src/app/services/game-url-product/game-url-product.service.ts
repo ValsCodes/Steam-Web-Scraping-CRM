@@ -26,6 +26,11 @@ export class GameUrlProductService {
   constructor(private http: HttpClient) {}
 
   // GET: /api/game-url-products
+  moveProduct(listId: number, productId: number, position: number, previousOrder: number[]): Observable<void> {
+    return this.http.put<void>(this.baseUrl + '/' + listId + '/order', { productId, position, previousOrder })
+      .pipe(catchError(handleError));
+  }
+
   getAll(): Observable<GameUrlProduct[]> {
     return this.http
       .get<GameUrlProduct[]>(this.baseUrl)

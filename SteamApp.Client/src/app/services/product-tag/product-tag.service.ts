@@ -38,6 +38,11 @@ export class ProductTagService {
       .pipe(catchError(handleError));
   }
 
+  bulk(gameId: number, productIds: number[], tagIds: number[], remove: boolean): Observable<void> {
+    return this.http.put<void>(this.baseUrl + '/bulk', { gameId, productIds, tagIds, remove })
+      .pipe(catchError(handleError));
+  }
+
   create(input: CreateProductTag): Observable<void> {
     return this.http
       .post<void>(this.baseUrl, input)

@@ -20,7 +20,7 @@ import {
 } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
 import { MatMenuModule } from '@angular/material/menu';
-import { finalize, forkJoin, timeout, TimeoutError } from 'rxjs';
+import { finalize, forkJoin, Subject, takeUntil, timeout, TimeoutError } from 'rxjs';
 
 import {
   AutomaticQueueBlock,
@@ -114,8 +114,49 @@ interface ManualCheckPresetCombinationRow {
     MatMenuModule,
     ManualCheckExpressionEditorComponent,
   ],
+  styles: [`
+    .manual-check-dialog label.assignment-choice, .manual-check-dialog .manual-check-dialog__mode label {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: flex-start;
+      gap: .65rem;
+      padding: .5rem;
+      cursor: pointer;
+    }
+    .manual-check-dialog .assignment-choice input, .manual-check-dialog input[type=radio] {
+      width: 1rem;
+      height: 1rem;
+      flex: none;
+      margin: 0;
+    }
+    .manual-check-dialog details.manual-check-dialog__list-presets {
+      display: block;
+      text-align: left;
+      padding: 1rem;
+      border: 1px solid var(--mat-sys-outline);
+      border-radius: .75rem;
+    }
+    .manual-check-dialog .manual-check-dialog__user-presets { display: grid; width: 100%; }
+    .manual-check-dialog .manual-check-dialog__mode { display: flex; width: 100%; padding: .5rem; gap: .75rem; }
+    .manual-check-dialog .manual-check-dialog__mode input[type=radio], .manual-check-dialog .assignment-choice input[type=checkbox] {
+      padding: 0;
+      accent-color: var(--mat-sys-primary);
+    }
+    .manual-check-dialog .manual-check-dialog__mode label:has(input:checked) {
+      background: var(--mat-sys-secondary-container);
+      color: var(--mat-sys-on-secondary-container);
+      border-radius: .5rem;
+    }
+    summary { cursor: pointer; font-weight: 600; }
+    .admin-heading { padding-top: 1rem; border-top: 1px solid var(--mat-sys-outline); }
+    .manual-check-dialog__combination-row select { flex: 1; min-width: 10rem; }
+    .manual-check-dialog__list-presets[open] summary { margin-bottom: .75rem; }
+    .manual-check-dialog__list-presets input[type=search] { width: 100%; margin-bottom: .5rem; }
+    .assignment-choice:hover { background: var(--mat-sys-surface-container-high); }
+  `],
   template: `
-    <h2 mat-dialog-title>{{ data.queueBuilder ? 'Manual check block' : 'Automated check' }}</h2>
+    <h2 mat-dialog-title>{{ data.queueBuilder ? 'Queue block' : 'Run check' }}</h2>
     <mat-dialog-content class="manual-check-dialog">
       <p class="manual-check-dialog__source">
         {{ selectedGameName }} · {{ selectedGameUrlName }}
@@ -124,7 +165,7 @@ interface ManualCheckPresetCombinationRow {
       <p class="manual-check-dialog__intro">
         {{ data.queueBuilder
           ? 'Choose the source, products, and a saved or private check template for this block.'
-          : 'Choose an assigned preset and start, or use another preset for this check.' }}
+          : 'Choose a single preset or combine conditions for the same listing.' }}
       </p>
 
       @if (adminSetup && data.queueBuilder) {
@@ -150,6 +191,22 @@ interface ManualCheckPresetCombinationRow {
 
       }
 
+      <ng-template #myCombinations>
+          @if (combinationLoadFailed) {
+            <p role="status">Saved combinations could not be loaded. You can still build a new check.</p>
+          }
+          @if (savedCombinations.length) {
+            <label>My combined presets
+              <select [(ngModel)]="loadedCombination" (ngModelChange)="openCombination($event)">
+                <option [ngValue]="null">Load a saved combination…</option>
+                @for (saved of savedCombinations; track $index) {
+                  <option [ngValue]="saved">{{ saved.name }}</option>
+                }
+              </select>
+            </label>
+          }
+      </ng-template>
+
       @if (loading) {
         <div class="manual-check-dialog__loading" role="status" aria-live="polite">
           <span class="manual-check-dialog__spinner" aria-hidden="true"></span>
@@ -159,31 +216,42 @@ interface ManualCheckPresetCombinationRow {
         <div class="manual-check-dialog__callout manual-check-dialog__callout--error" role="alert">
           <strong>Presets could not be loaded</strong>
           <span>{{ errorMessage }}</span>
-          <button mat-stroked-button type="button" (click)="loadPresets()">Try again</button>
+          <button title="Try loading presets again" mat-stroked-button type="button" (click)="loadPresets()">Try again</button>
         </div>
       } @else {
+        <fieldset class="manual-check-dialog__mode" [disabled]="busy">
+          <legend>Check type</legend>
+          <label class="manual-check-dialog__radio">
+            <input type="radio" name="checkType" [checked]="singleCheck" (change)="chooseCheck('Single')" />
+            Single check
+          </label>
+          <label class="manual-check-dialog__radio">
+            <input type="radio" name="checkType" [checked]="!singleCheck" (change)="chooseCheck('Combination')"
+              [disabled]="presets.length < 2 && !savedCombinations.length" />
+            Combined check
+          </label>
+        </fieldset>
+        @if (!singleCheck && !data.queueBuilder) {
+          <ng-container *ngTemplateOutlet="myCombinations" />
+        }
         @if (!adminSetup) {
-          <p>Choose one or more presets for the same listing. Start runs one check.</p>
-          <fieldset class="manual-check-dialog__user-presets" [disabled]="busy">
-          @if (savedCombinations.length) {
-            <label>My combinations
-              <select [(ngModel)]="loadedCombination" (ngModelChange)="openCombination($event)">
-                <option [ngValue]="null">Load a saved combination…</option>
-                @for (saved of savedCombinations; track $index) {
-                  <option [ngValue]="saved">{{ saved.name }}</option>
-                }
-              </select>
-            </label>
+          @if (!presets.length) {
+            <p role="status">No presets available for this Product List. Ask an admin to assign one for this list.</p>
+          } @else {
+            <p>Choose a single preset or combine conditions for the same listing.</p>
           }
+          <fieldset class="manual-check-dialog__user-presets" [disabled]="busy">
+          @if (combinationRows.length > 1) {
           <fieldset class="manual-check-dialog__mode">
-            <legend>Presets</legend>
+            <legend>Conditions</legend>
             <label><input type="radio" name="match" [checked]="matchMode === 'Or'" (change)="setMatch('Or')" /> Match any</label>
             <label><input type="radio" name="match" [checked]="matchMode === 'And'" (change)="setMatch('And')" /> Match all</label>
           </fieldset>
           <details [open]="matchMode === 'Mixed'" (toggle)="advanced = $any($event.target).open">
-            <summary>Advanced</summary>
+            <summary>Choose AND or OR for each condition</summary>
             <p>Combine the first two presets, then apply each operator in order to the result so far.</p>
           </details>
+          }
           @for (row of combinationRows; track $index; let index = $index) {
             <div class="manual-check-dialog__combination-row">
               @if (index > 0) {
@@ -205,22 +273,30 @@ interface ManualCheckPresetCombinationRow {
                   <option [ngValue]="preset.id">{{ preset.name }}</option>
                 }
               </select>
-              @if (advanced || matchMode === 'Mixed') {
-                <button mat-button type="button" (click)="moveCombinationRow(index, -1)" [disabled]="index === 0">Up</button>
-                <button mat-button type="button" (click)="moveCombinationRow(index, 1)" [disabled]="index === combinationRows.length - 1">Down</button>
+              @if (combinationRows.length > 1 && (advanced || matchMode === 'Mixed')) {
+                <button title="Change the order of conditions" mat-button type="button" (click)="moveCombinationRow(index, -1)" [disabled]="index === 0">Up</button>
+                <button title="Change the order of conditions" mat-button type="button" (click)="moveCombinationRow(index, 1)" [disabled]="index === combinationRows.length - 1">Down</button>
               }
-              <button mat-button type="button" (click)="removeCombinationRow(index)" [disabled]="combinationRows.length === 1">Remove</button>
+              @if (combinationRows.length > 1) {
+                <button title="Remove this preset from the combination" mat-button type="button" (click)="removeCombinationRow(index)">Remove</button>
+              }
             </div>
           }
-          <button mat-stroked-button type="button" (click)="addCombinationRow()"
+          @if (combinationRows.length > 1) {
+          <button title="Add another preset to this combination" mat-stroked-button type="button" (click)="addCombinationRow()"
             [disabled]="combinationRows.length >= combinationLimit || combinationRows.length >= presets.length">Add preset</button>
+          }
+          <section class="manual-check-dialog__listing-limit">
+            <strong>Listings to check</strong>
+            <span>{{ memberLimit }} per product · Cheapest first</span>
+          </section>
           @if (userValidation) {
             <p role="alert" class="manual-check-dialog__validation">{{ userValidation }}</p>
           } @else if (combinationRows.length > 1) {
             <p aria-live="polite">{{ combinationPreview }}</p>
             <div class="manual-check-dialog__combination-row">
               <label>Combination name <input maxlength="80" [(ngModel)]="combinationName" /></label>
-              <button mat-stroked-button type="button" [disabled]="!combinationName.trim() || busy" (click)="saveCombination()">Save privately</button>
+              <button title="Save this combination for your account" mat-stroked-button type="button" [disabled]="!combinationName.trim() || busy" (click)="saveCombination()">Save privately</button>
             </div>
           }
           </fieldset>
@@ -231,18 +307,6 @@ interface ManualCheckPresetCombinationRow {
             <span>Use another preset or configure a new one-off check.</span>
           </div>
         }
-
-        <fieldset class="manual-check-dialog__mode">
-          <legend>Preset mode</legend>
-          <label class="manual-check-dialog__radio">
-            <input type="radio" name="manualCheckPresetMode" value="Single" [ngModel]="presetMode" (ngModelChange)="setPresetMode($event)" />
-            <span>Single preset</span>
-          </label>
-          <label class="manual-check-dialog__radio">
-            <input type="radio" name="manualCheckPresetMode" value="Combination" [ngModel]="presetMode" (ngModelChange)="setPresetMode($event)" [disabled]="presets.length < 2" />
-            <span>Combine presets</span>
-          </label>
-        </fieldset>
 
         @if (presetMode === 'Single') {
           <label>
@@ -266,8 +330,8 @@ interface ManualCheckPresetCombinationRow {
             <small class="manual-check-dialog__one-off">Unassigned · This check only</small>
           }
           <div class="manual-check-dialog__browse-actions">
-            <button mat-stroked-button type="button" (click)="openPresetPicker()" [disabled]="busy || creatingItemGroup || selectedGameUrlId === null">Use another preset…</button>
-            <button mat-button type="button" (click)="createNewFromUi()" [disabled]="busy || creatingItemGroup">New one-off check</button>
+            <button title="Browse presets for this game" mat-stroked-button type="button" (click)="openPresetPicker()" [disabled]="busy || creatingItemGroup || selectedGameUrlId === null">Use another preset…</button>
+            <button title="Start with an empty check setup" mat-button type="button" (click)="createNewFromUi()" [disabled]="busy || creatingItemGroup">New one-off check</button>
           </div>
         } @else {
           <section class="manual-check-dialog__combination" aria-labelledby="manualCheckCombinationLabel">
@@ -275,6 +339,7 @@ interface ManualCheckPresetCombinationRow {
               <strong id="manualCheckCombinationLabel">Preset combination</strong>
               <p>Each preset keeps its own criteria. The combined result is evaluated against the same listing asset.</p>
             </div>
+
             @for (row of combinationRows; track $index; let index = $index) {
               <div class="manual-check-dialog__combination-row">
                 @if (index > 0) {
@@ -295,14 +360,14 @@ interface ManualCheckPresetCombinationRow {
                     </optgroup>
                   }
                 </select>
-                <button mat-button type="button" (click)="openPresetPicker(index)" [disabled]="busy || selectedGameUrlId === null">Use another preset…</button>
+                <button title="Browse presets for this game" mat-button type="button" (click)="openPresetPicker(index)" [disabled]="busy || selectedGameUrlId === null">Use another preset…</button>
                 @if (isPresetUnassigned(row.presetId)) { <small>Unassigned · This check only</small> }
-                <button mat-button type="button" (click)="moveCombinationRow(index, -1)" [disabled]="index === 0">Up</button>
-                <button mat-button type="button" (click)="moveCombinationRow(index, 1)" [disabled]="index === combinationRows.length - 1">Down</button>
-                <button mat-button type="button" color="warn" (click)="removeCombinationRow(index)" [disabled]="combinationRows.length <= 2">Remove</button>
+                <button title="Change the order of conditions" mat-button type="button" (click)="moveCombinationRow(index, -1)" [disabled]="index === 0">Up</button>
+                <button title="Change the order of conditions" mat-button type="button" (click)="moveCombinationRow(index, 1)" [disabled]="index === combinationRows.length - 1">Down</button>
+                <button title="Remove this preset from the combination" mat-button type="button" color="warn" (click)="removeCombinationRow(index)" [disabled]="combinationRows.length <= 2">Remove</button>
               </div>
             }
-            <button mat-stroked-button type="button" (click)="addCombinationRow()" [disabled]="combinationRows.length >= combinationLimit || combinationRows.length >= presets.length">Add preset</button>
+            <button title="Add another preset to this combination" mat-stroked-button type="button" (click)="addCombinationRow()" [disabled]="combinationRows.length >= combinationLimit || combinationRows.length >= presets.length">Add preset</button>
             <div class="manual-check-dialog__expression-preview" aria-live="polite">
               <strong>Combination preview</strong>
               <code>{{ combinationPreview }}</code>
@@ -310,6 +375,12 @@ interface ManualCheckPresetCombinationRow {
             </div>
             @if (!combinationValidation.isValid) {
               <p class="manual-check-dialog__validation" role="alert">{{ combinationValidation.message }}</p>
+            }
+            @if (!data.queueBuilder && combinationValidation.isValid) {
+              <div class="manual-check-dialog__combination-row">
+                <label>Combination name <input maxlength="80" [(ngModel)]="combinationName" /></label>
+                <button title="Save these conditions for your account" mat-stroked-button type="button" [disabled]="!combinationName.trim() || busy" (click)="saveCombination()">Save privately</button>
+              </div>
             }
           </section>
         }
@@ -326,14 +397,14 @@ interface ManualCheckPresetCombinationRow {
             <p>Set Top X for this check. Cheapest listings are checked first. Changes are only kept if you explicitly save the preset.</p>
           </div>
           <div class="manual-check-dialog__listing-limit-controls">
-            <button
+            <button title="Limit how many listings are checked per product"
               mat-stroked-button
               type="button"
               [class.manual-check-dialog__quick-option--active]="listingLimit === 10"
               (click)="setListingLimit(10)">
               Top 10
             </button>
-            <button
+            <button title="Limit how many listings are checked per product"
               mat-stroked-button
               type="button"
               [class.manual-check-dialog__quick-option--active]="listingLimit === 20"
@@ -357,24 +428,6 @@ interface ManualCheckPresetCombinationRow {
             <p class="manual-check-dialog__validation" role="alert">Enter a positive whole number.</p>
           }
         </section>
-        <fieldset>
-          <legend>Steam response cache</legend>
-          <label class="manual-check-dialog__radio">
-            <input
-              type="checkbox"
-              name="manualCheckBypassCache"
-              [(ngModel)]="bypassCache"
-              aria-describedby="manualCheckBypassCacheDescription" />
-            <span>
-              <strong>Refresh Steam data</strong><br />
-              <small id="manualCheckBypassCacheDescription">
-                Bypass existing cached responses and replace them. Otherwise responses are reused for up to 20 minutes.
-              </small>
-            </span>
-          </label>
-        </fieldset>
-
-        }
         @if (!data.queueBuilder && data.runSelection !== undefined) {
           <fieldset class="manual-check-dialog__products">
             <legend>Products for this Product List</legend>
@@ -419,8 +472,48 @@ interface ManualCheckPresetCombinationRow {
           </fieldset>
         }
 
+        <h3 class="admin-heading">Administrator settings</h3>
+        @if (adminSetup && selectedGameUrlId !== null && !data.queueBuilder) {
+          <details class="manual-check-dialog__list-presets">
+            <summary>Available presets for {{ selectedGameUrlName }}</summary>
+            <p>Choose which shared presets users can run on this Product List.</p>
+            <input type="search" aria-label="Search shared presets" placeholder="Search shared presets"
+              [(ngModel)]="assignmentSearch" [ngModelOptions]="{ standalone: true }" />
+            @for (preset of presets; track preset.id) {
+              @if (preset.scope === 'global' && preset.name.toLowerCase().includes(assignmentSearch.trim().toLowerCase())) {
+                <label class="assignment-choice">
+                  <input type="checkbox" [disabled]="busy" [checked]="listAssignments.has(preset.id)"
+                    (change)="toggleListAssignment(preset.id)" />
+                  {{ preset.name }}
+                </label>
+              }
+            }
+            <button type="button" mat-flat-button [disabled]="busy || !assignmentsChanged"
+              title="Save shared presets for this Product List" (click)="saveListAssignments()">Save assignments</button>
+            <button title="Start with an empty check setup, then save as a shared preset" type="button" mat-button
+              [disabled]="busy" (click)="createNewFromUi()">New shared preset</button>
+          </details>
+        }
+        <fieldset>
+          <legend>Steam response cache</legend>
+          <label class="manual-check-dialog__radio">
+            <input
+              type="checkbox"
+              name="manualCheckBypassCache"
+              [(ngModel)]="bypassCache"
+              aria-describedby="manualCheckBypassCacheDescription" />
+            <span>
+              <strong>Refresh Steam data</strong><br />
+              <small id="manualCheckBypassCacheDescription">
+                Bypass existing cached responses and replace them. Otherwise responses are reused for up to 20 minutes.
+              </small>
+            </span>
+          </label>
+        </fieldset>
+
+        }
         <details class="manual-check-dialog__details" [open]="detailsExpanded()" (toggle)="detailsExpanded.set($any($event.target).open)">
-          <summary>Preset details</summary>
+          <summary>Preset details and check overrides</summary>
           <div class="manual-check-dialog__detail-fields">
             @if (presetMode === 'Single') {
               @if (isSelectedPresetReadOnly) {
@@ -468,7 +561,7 @@ interface ManualCheckPresetCombinationRow {
                         [(ngModel)]="newItemGroupName"
                         placeholder="Group name" />
                     </label>
-                    <button
+                    <button title="Save the new item group"
                       mat-stroked-button
                       type="button"
                       (click)="createItemGroup()"
@@ -503,7 +596,7 @@ interface ManualCheckPresetCombinationRow {
                       </label>
                     }
                     @if (selectedPresetGameUrlIds.size === 0) {
-                      <p class="manual-check-dialog__validation" role="alert">Select at least one Manual Batch URL to save. Running once does not require an assignment.</p>
+                      <p class="manual-check-dialog__validation" role="alert">Unassigned shared presets are visible only to admins.</p>
                     }
                   </fieldset>
                 </details>
@@ -626,19 +719,19 @@ interface ManualCheckPresetCombinationRow {
 
             @if (!data.queueBuilder && presetMode === 'Single') {
               <div class="manual-check-dialog__manage-actions">
-                <button mat-stroked-button type="button" (click)="savePreset()"
+                <button title="Save these settings as a personal preset" mat-stroked-button type="button" (click)="savePreset()"
                   [disabled]="!canSavePreset || (!dirty && !isSelectedPresetReadOnly) || busy || creatingItemGroup">
                   {{ isSelectedPresetReadOnly ? 'Save as personal preset' : selectedPresetId === null ? 'Save preset' : 'Save changes' }}
                 </button>
-                @if (canManageGlobalPreset) {
-                  <button mat-stroked-button type="button" (click)="savePreset(true)"
-                    [disabled]="!canSavePreset || !dirty || busy || creatingItemGroup">
-                    Save global changes
+                @if (canManageGlobalPreset || selectedPresetId === null) {
+                  <button title="Save this shared preset for all assigned lists" mat-stroked-button type="button" (click)="savePreset(true)"
+                    [disabled]="!isDraftValid || !dirty || busy || creatingItemGroup">
+                    {{ selectedPresetId === null ? 'Create shared preset' : 'Save shared changes' }}
                   </button>
                 }
-                <button mat-button type="button" [matMenuTriggerFor]="presetMenu" [disabled]="busy || creatingItemGroup">More preset actions</button>
+                <button title="Show more preset actions" mat-button type="button" [matMenuTriggerFor]="presetMenu" [disabled]="busy || creatingItemGroup">More preset actions</button>
                 <mat-menu #presetMenu="matMenu">
-                  <button mat-menu-item type="button" (click)="deletePreset()"
+                  <button title="Delete the selected preset" mat-menu-item type="button" (click)="deletePreset()"
                     [disabled]="selectedPresetId === null || (isSelectedPresetReadOnly && !canManageGlobalPreset) || busy || creatingItemGroup">
                     {{ canManageGlobalPreset ? 'Delete global preset' : 'Delete' }}
                   </button>
@@ -667,9 +760,9 @@ interface ManualCheckPresetCombinationRow {
 
     <mat-dialog-actions align="end">
       <span class="manual-check-dialog__spacer"></span>
-      <button mat-button type="button" (click)="dialogRef.close()">Cancel</button>
+      <button title="Close without saving" mat-button type="button" (click)="dialogRef.close()">Cancel</button>
       @if (!loading && !loadError) {
-        <button
+        <button title="Use the current check settings"
           mat-flat-button
           type="button"
           (click)="startOrSave()"
@@ -744,11 +837,40 @@ export class ManualCheckSetupDialogComponent implements OnInit {
     return this.currentUser()?.isAdmin === true;
   }
 
+  get singleCheck(): boolean {
+    return this.adminSetup ? this.presetMode === 'Single' : this.combinationRows.length === 1;
+  }
+
+  chooseCheck(mode: ManualCheckPresetMode): void {
+    if (this.adminSetup) {
+      this.setPresetMode(mode);
+    } else if (mode === 'Single') {
+      this.useSingle();
+    } else {
+      this.addCombinationRow();
+    }
+  }
+
+  get memberLimit(): number {
+    return this.combinationRows.length === 1
+      ? this.presets.find(preset => preset.id === this.combinationRows[0].presetId)?.listingLimit ?? 10
+      : 10;
+  }
+
+  useSingle(): void {
+    this.loadedCombination = null;
+    this.combinationName = '';
+    this.combinationRows = [{ presetId: this.combinationRows[0]?.presetId ?? null, operator: null }];
+    this.matchMode = 'Or';
+    this.advanced = false;
+  }
+
   matchMode: ManualCheckPresetCombinationOperator | 'Mixed' = 'Or';
   advanced = false;
   loadedCombination: ManualCheckCombination | null = null;
   combinationName = '';
   savedCombinations: ManualCheckCombination[] = [];
+  combinationLoadFailed = false;
 
   available(id: number): boolean {
     return this.presets.some((preset) => preset.id === id && preset.canRun !== false);
@@ -759,7 +881,7 @@ export class ManualCheckSetupDialogComponent implements OnInit {
     if (missing >= 0) {
       return `Selection ${missing + 1} (preset #${this.combinationRows[missing].presetId}) is unavailable. Replace or remove it.`;
     }
-    if (!this.presets.length) return 'No presets available for this game.';
+    if (!this.presets.length) return 'No presets available for this Product List.';
     if (this.combinationRows.length === 1) return this.combinationRows[0].presetId ? '' : 'Choose a preset.';
     return this.combinationValidation.message;
   }
@@ -773,6 +895,13 @@ export class ManualCheckSetupDialogComponent implements OnInit {
 
   openCombination(saved: ManualCheckCombination | null): void {
     if (!saved) return;
+    if (this.adminSetup) {
+      if (this.presetMode === 'Combination' && this.combinationDirty && !confirm('Replace your current conditions?')) return;
+      this.setPresetMode('Combination');
+      if (this.presetMode !== 'Combination') return;
+      this.combinationDirty = true;
+    }
+    this.loadedCombination = saved;
     this.combinationRows = saved.terms.map((term) => ({ ...term }));
     this.combinationName = saved.name;
     const operator = this.combinationRows[1].operator!;
@@ -782,7 +911,8 @@ export class ManualCheckSetupDialogComponent implements OnInit {
   }
 
   saveCombination(): void {
-    if (this.busy || this.userValidation || !this.combinationName.trim() || this.combinationRows.length < 2) return;
+    const invalid = this.adminSetup ? !this.combinationValidation.isValid : !!this.userValidation;
+    if (this.busy || invalid || !this.combinationName.trim() || this.combinationRows.length < 2) return;
     this.busy = true;
     this.errorMessage = '';
     this.successMessage = '';
@@ -802,23 +932,43 @@ export class ManualCheckSetupDialogComponent implements OnInit {
     });
   }
 
+  private loadSavedCombinations(): void {
+    this.combinationLoadFailed = false;
+    this.manualCheckService.getCombinations(this.selectedGameId!).pipe(
+      timeout({ first: 15000 }),
+      takeUntil(this.listChanged),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe({
+      next: (saved) => {
+        this.savedCombinations = saved;
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.combinationLoadFailed = true;
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
   private loadUserPresets(): void {
-    forkJoin({
-      presets: this.manualCheckService.getPresets(this.selectedGameId!),
-      combinations: this.manualCheckService.getCombinations(this.selectedGameId!),
-    }).pipe(timeout({ first: 15000 }), takeUntilDestroyed(this.destroyRef), finalize(() => {
-      this.loading = false;
-      this.cdr.markForCheck();
-    })).subscribe({
-      next: ({ presets, combinations }) => {
+    this.manualCheckService.getPresets(this.selectedGameId!, this.selectedGameUrlId ?? undefined).pipe(
+      timeout({ first: 15000 }),
+      takeUntil(this.listChanged),
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => {
+        this.loading = false;
+        this.cdr.markForCheck();
+      }),
+    ).subscribe({
+      next: (presets) => {
         this.presets = presets.filter((preset) => preset.canRun !== false);
-        this.savedCombinations = combinations;
-        const id = this.data.preselectedPresetId ?? this.assignedPresets[0]?.id ?? presets[0]?.id ?? null;
+        const preferred = this.data.preselectedPresetId;
+        const id = preferred && this.available(preferred) ? preferred : this.assignedPresets[0]?.id ?? null;
         this.combinationRows = [{ presetId: id, operator: null }];
       },
       error: (error) => {
         this.loadError = true;
-        this.errorMessage = this.getError(error, 'Could not load presets and combinations.');
+        this.errorMessage = this.getError(error, 'Could not load presets for this Product List.');
       },
     });
   }
@@ -828,7 +978,7 @@ export class ManualCheckSetupDialogComponent implements OnInit {
     this.busy = true;
     this.errorMessage = '';
     this.successMessage = '';
-    this.manualCheckService.getPresets(this.selectedGameId!).pipe(
+    this.manualCheckService.getPresets(this.selectedGameId!, this.selectedGameUrlId ?? undefined).pipe(
       timeout({ first: 15000 }),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe({
@@ -909,6 +1059,53 @@ export class ManualCheckSetupDialogComponent implements OnInit {
   get presetGroups(): readonly ItemGroupSection<ManualCheckPreset>[] {
     return groupByItemGroup(this.presets.filter((preset) =>
       this.isPresetAssigned(preset) || preset.id === this.selectedPresetId));
+  }
+
+  assignmentSearch = '';
+  listAssignments = new Set<number>();
+
+  private resetListAssignments(): void {
+    this.assignmentSearch = '';
+    this.listAssignments = new Set(this.assignedPresets.filter(p => p.scope === 'global').map(p => p.id));
+  }
+
+  get assignmentsChanged(): boolean {
+    return this.presets.some(p => p.scope === 'global' && this.listAssignments.has(p.id) !== this.isPresetAssigned(p));
+  }
+
+  toggleListAssignment(id: number): void {
+    if (!this.listAssignments.delete(id)) this.listAssignments.add(id);
+  }
+
+  saveListAssignments(): void {
+    const listId = this.selectedGameUrlId;
+    if (listId === null || !this.adminSetup || this.busy || !this.assignmentsChanged) return;
+    const assignments = new Set(this.listAssignments);
+    this.busy = true;
+    this.errorMessage = '';
+    this.successMessage = '';
+    this.manualCheckService.assignGlobalPresets(listId, [...assignments]).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => {
+        this.busy = false;
+        this.cdr.markForCheck();
+      }),
+    ).subscribe({
+      next: () => {
+        if (this.selectedGameUrlId !== listId) return;
+        for (const preset of this.presets) {
+          if (preset.scope !== 'global' || assignments.has(preset.id) === this.isPresetAssigned(preset)) continue;
+          preset.gameUrlIds = assignments.has(preset.id)
+            ? [...preset.gameUrlIds, listId] : preset.gameUrlIds.filter(id => id !== listId);
+          if (preset.id === this.selectedPresetId) {
+            if (assignments.has(preset.id)) this.selectedPresetGameUrlIds.add(listId);
+            else this.selectedPresetGameUrlIds.delete(listId);
+          }
+        }
+        this.successMessage = 'Shared preset assignments saved.';
+      },
+      error: error => this.errorMessage = this.getError(error, 'Unable to save assignments.'),
+    });
   }
 
   get assignedPresets(): ManualCheckPreset[] {
@@ -995,12 +1192,18 @@ export class ManualCheckSetupDialogComponent implements OnInit {
     return this.isSelectedPresetReadOnly && this.currentUser()?.isAdmin === true;
   }
 
+  private readonly listChanged = new Subject<void>();
+
   loadPresets(): void {
+    this.listChanged.next();
     this.loading = true;
     this.loadError = false;
     this.errorMessage = '';
     this.successMessage = '';
 
+    if (!this.data.queueBuilder) {
+      this.loadSavedCombinations();
+    }
     if (!this.adminSetup) {
       this.loadUserPresets();
       return;
@@ -1011,6 +1214,8 @@ export class ManualCheckSetupDialogComponent implements OnInit {
       conditionOperators: this.manualCheckService.getConditionOperators(),
     }).pipe(
       timeout({ first: 15000 }),
+      takeUntil(this.listChanged),
+      takeUntilDestroyed(this.destroyRef),
       finalize(() => {
         this.loading = false;
         this.cdr.markForCheck();
@@ -1020,6 +1225,7 @@ export class ManualCheckSetupDialogComponent implements OnInit {
         this.presets = [...presets].sort((left, right) =>
           Number(right.gameUrlIds.includes(this.selectedGameUrlId ?? -1))
           - Number(left.gameUrlIds.includes(this.selectedGameUrlId ?? -1)));
+        this.resetListAssignments();
         this.itemGroups = itemGroups;
         this.conditionOperators = conditionOperators;
         const sameInitialSource = this.data.initialBlock?.gameUrlId === this.selectedGameUrlId
@@ -1077,7 +1283,10 @@ export class ManualCheckSetupDialogComponent implements OnInit {
   private loadRunProducts(gameUrlId: number, selection: number[] | null): void {
     this.productsLoading = true;
     this.productSelectionMode = selection === null ? 'all' : 'selected';
-    this.gameUrlProductService.existsByGameUrl(gameUrlId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.gameUrlProductService.existsByGameUrl(gameUrlId).pipe(
+      takeUntil(this.listChanged),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe({
       next: (products) => {
         this.products = products.filter((product) => product.isActive);
         this.favoriteCount = this.products.filter((product) => product.isFavorite).length;
@@ -1222,8 +1431,10 @@ export class ManualCheckSetupDialogComponent implements OnInit {
     if (mode === this.presetMode) return;
     if (this.hasCheckConfiguration && (this.presetMode === 'Single' ? this.dirty : this.combinationDirty)
       && !confirm('Discard your unsaved changes?')) return;
+    this.loadedCombination = null;
+    this.combinationName = '';
     if (mode === 'Combination') {
-      if (this.presets.length < 2) return;
+      if (this.presets.length < 2 && !this.savedCombinations.length) return;
       this.presetMode = 'Combination';
       this.templateMode = 'PresetCombination';
       const first = this.presets.find((preset) => preset.id === this.selectedPresetId) ?? this.assignedPresets[0];
@@ -1413,7 +1624,7 @@ export class ManualCheckSetupDialogComponent implements OnInit {
     this.errorMessage = '';
     this.successMessage = '';
     this.itemGroupService.create({ gameId: this.selectedGameId!, name })
-      .pipe(finalize(() => {
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
         this.creatingItemGroup = false;
         this.cdr.markForCheck();
       }))
@@ -1471,8 +1682,8 @@ export class ManualCheckSetupDialogComponent implements OnInit {
   }
 
   savePreset(saveGlobal = false): void {
-    if (!this.canSavePreset || this.busy || this.creatingItemGroup
-      || (saveGlobal && (!this.canManageGlobalPreset || this.selectedPresetGameUrlIds.size === 0))) {
+    if ((!saveGlobal && !this.canSavePreset) || this.busy || this.creatingItemGroup
+      || (saveGlobal && (!this.adminSetup || !this.isDraftValid || (this.selectedPresetId !== null && !this.canManageGlobalPreset)))) {
       return;
     }
 
@@ -1489,12 +1700,14 @@ export class ManualCheckSetupDialogComponent implements OnInit {
       }
     }
     const request = saveGlobal
-      ? this.manualCheckService.updateGlobalPreset(this.selectedPresetId!, input)
+      ? this.selectedPresetId === null
+        ? this.manualCheckService.createGlobalPreset(input)
+        : this.manualCheckService.updateGlobalPreset(this.selectedPresetId, input)
       : this.selectedPresetId === null || this.isSelectedPresetReadOnly
       ? this.manualCheckService.createPreset(input)
       : this.manualCheckService.updatePreset(this.selectedPresetId, input);
 
-    request.pipe(finalize(() => {
+    request.pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
       this.busy = false;
       this.cdr.markForCheck();
     })).subscribe({
@@ -1505,6 +1718,7 @@ export class ManualCheckSetupDialogComponent implements OnInit {
         } else {
           this.presets = [...this.presets, saved];
         }
+        this.resetListAssignments();
         this.selectedPresetId = saved.id;
         this.selectPreset(saved.id);
         this.successMessage = `Preset “${saved.name}” saved.`;
@@ -1529,7 +1743,7 @@ export class ManualCheckSetupDialogComponent implements OnInit {
       ? this.manualCheckService.deleteGlobalPreset(id)
       : this.manualCheckService.deletePreset(id);
     request
-      .pipe(finalize(() => {
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
         this.busy = false;
         this.cdr.markForCheck();
       }))
@@ -1555,7 +1769,7 @@ export class ManualCheckSetupDialogComponent implements OnInit {
     this.errorMessage = '';
     this.successMessage = '';
     this.manualCheckService.clonePreset(preset.id)
-      .pipe(finalize(() => {
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
         this.busy = false;
         this.cdr.markForCheck();
       }))
@@ -1650,11 +1864,15 @@ export class ManualCheckSetupDialogComponent implements OnInit {
     this.products = [];
     this.selectedProductIds.clear();
     if (gameUrlId === null) {
+      this.listChanged.next();
       this.cdr.markForCheck();
       return;
     }
     this.loadPresets();
-    this.gameUrlProductService.existsByGameUrl(gameUrlId).subscribe({
+    this.gameUrlProductService.existsByGameUrl(gameUrlId).pipe(
+      takeUntil(this.listChanged),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe({
       next: (products) => {
         this.products = products.filter((x) => x.isActive === true);
         const requested = this.data.initialBlock?.gameUrlId === gameUrlId
@@ -1681,7 +1899,7 @@ export class ManualCheckSetupDialogComponent implements OnInit {
     forkJoin({
       games: this.gameService.getAll(),
       gameUrls: this.gameUrlService.getAll(),
-    }).pipe(finalize(() => this.cdr.markForCheck())).subscribe({
+    }).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.cdr.markForCheck())).subscribe({
       next: ({ games, gameUrls }) => {
         this.games = games.filter((x) => x.isActive === true);
         this.gameUrls = gameUrls;

@@ -42,7 +42,7 @@ export interface ManualCheckHistoryDialogData {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, FormsModule, MatDialogModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatPaginatorModule],
   template: `
-    <h2 mat-dialog-title>Automated Check History</h2>
+    <h2 mat-dialog-title>History</h2>
     <mat-dialog-content class="manual-check-history">
       <p class="manual-check-history__intro">
         Every run keeps its setup, timestamps, durations, correlation ID, matches, parsed Steam results, and product-level failure trace.
@@ -57,8 +57,8 @@ export interface ManualCheckHistoryDialogData {
           <mat-label>To date</mat-label>
           <input matInput type="date" name="toDate" [(ngModel)]="toDate" [disabled]="loading()" />
         </mat-form-field>
-        <button mat-stroked-button type="submit" [disabled]="loading() || invalidDateRange">Apply filter</button>
-        <button mat-button type="button" (click)="clearDateFilter()" [disabled]="loading()">Clear filter</button>
+        <button title="Show checks in the selected date range" mat-stroked-button type="submit" [disabled]="loading() || invalidDateRange">Apply filter</button>
+        <button title="Remove the date range" mat-button type="button" (click)="clearDateFilter()" [disabled]="loading()">Clear filter</button>
         @if (invalidDateRange) {
           <span role="alert">The start date must be on or before the end date.</span>
         }
@@ -70,7 +70,7 @@ export interface ManualCheckHistoryDialogData {
         <div class="manual-check-history__callout manual-check-history__callout--error" role="alert">
           <strong>History could not be loaded</strong>
           <span>{{ errorMessage() }}</span>
-          <button mat-stroked-button type="button" (click)="load()">Try again</button>
+          <button title="Refresh the list of checks" mat-stroked-button type="button" (click)="load()">Try again</button>
         </div>
       } @else if (runs().length === 0) {
         <div class="manual-check-history__empty">
@@ -144,8 +144,8 @@ export interface ManualCheckHistoryDialogData {
                   </td>
                   <td>
                     <div class="manual-check-history__actions">
-                      <button mat-stroked-button type="button" (click)="openTrace(run)">View trace</button>
-                      <button
+                      <button title="Inspect the steps of this run" mat-stroked-button type="button" (click)="openTrace(run)">View trace</button>
+                      <button title="Load this run into Product Scanner"
                         mat-button
                         type="button"
                         (click)="loadRun(run)"
@@ -155,7 +155,7 @@ export interface ManualCheckHistoryDialogData {
                       @if (run.automaticQueueRunId) {
                         <small class="manual-check-history__muted">Managed by its queue</small>
                       } @else if (!isActiveRun(run)) {
-                        <button
+                        <button title="Start a new run with these settings"
                           mat-button
                           type="button"
                           (click)="rerun(run)"
@@ -183,8 +183,8 @@ export interface ManualCheckHistoryDialogData {
       </mat-paginator>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
-      <button mat-button type="button" (click)="load()" [disabled]="loading()">Refresh</button>
-      <button mat-flat-button type="button" (click)="dialogRef.close()">Close</button>
+      <button title="Refresh the list of checks" mat-button type="button" (click)="load()" [disabled]="loading()">Refresh</button>
+      <button title="Close without saving" mat-flat-button type="button" (click)="dialogRef.close()">Close</button>
     </mat-dialog-actions>
   `,
 })

@@ -33,3 +33,7 @@ Apply this skill together with `csharp-conventions` for server work and `ui-conv
 ## Completion checks
 
 Verify result invariants, error-to-status mapping, redaction, trace correlation, cancellation, CORS preflight for QUERY, and preservation of authorization and rate limiting. Run the validation required by `AGENTS.md` and report applicable unverified checks.
+
+## Request diagnostics
+
+Use ILogger<T> and structured fields at operation boundaries. Include method, trace ID, elapsed time, outcome and safe failure type. Distinguish cancellation from errors, propagate the token through retries and I/O, and rethrow cancellation. Avoid duplicate exception logs and never log secrets, request bodies or raw query strings.

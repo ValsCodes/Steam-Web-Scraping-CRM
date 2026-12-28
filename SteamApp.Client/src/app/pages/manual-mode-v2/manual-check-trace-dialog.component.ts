@@ -1,8 +1,10 @@
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
+  DestroyRef,
   Component,
   computed,
   inject,
@@ -304,6 +306,7 @@ export class ManualCheckTraceDialogComponent implements OnInit {
   private readonly dialog = inject(MatDialog);
   private readonly manualCheckService = inject(ManualCheckService);
   private readonly externalLinkDisclosure = inject(ExternalLinkDisclosureService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly cdr = inject(ChangeDetectorRef);
 
   readonly detail = signal<ManualCheckRunDetail | null>(null);
@@ -406,7 +409,7 @@ export class ManualCheckTraceDialogComponent implements OnInit {
     this.loading = true;
     this.errorMessage = '';
     this.manualCheckService.getRun(runId)
-      .pipe(finalize(() => {
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
         this.loading = false;
         this.cdr.markForCheck();
       }))

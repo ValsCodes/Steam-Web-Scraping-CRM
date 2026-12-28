@@ -9,10 +9,10 @@
         label="Scraping"
         [links]="[
           { label: 'Web Scraper', route: '/web-scraper' },
-          { label: 'Manual Checks', route: '/manual-checks' }
+          { label: 'Product Scanner', route: '/manual-checks' }
         ]">
       </steam-dropdown> -->
-      <a routerLink="/manual-checks" routerLinkActive="active">Manual Checks</a>
+      <a routerLink="/manual-checks" routerLinkActive="active">Product Scanner</a>
       @if (currentUser?.isAdmin) {
         <a routerLink="/automatic-queue" routerLinkActive="active">Automatic Queue</a>
       }
@@ -45,6 +45,10 @@
     } @else {
       <a routerLink="/login" routerLinkActive="active">Login</a>
     }
+    <button class="appearance-switch" type="button" aria-label="Dark theme" [attr.aria-pressed]="darkTheme"
+      [title]="darkTheme ? 'Switch to Light' : 'Switch to Dark'" (click)="toggleTheme()">
+      <span aria-hidden="true">{{ darkTheme ? '☀' : '☾' }}</span>
+    </button>
   </div>
 </div>
 <hr>

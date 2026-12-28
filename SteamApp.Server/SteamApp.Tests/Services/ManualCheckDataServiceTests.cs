@@ -22,6 +22,111 @@ namespace SteamApp.Tests.Services;
 [TestFixture]
 public sealed class ManualCheckDataServiceTests
 {
+    [Test]
+    public async Task ClaimAndSkipAsync_PersonalOrderChanges_OnlyPendingProductsMove()
+    {
+        using var database = TestDb.CreateSeededDatabase();
+        var token = CancellationToken.None;
+        var source = database.Context.GameUrls.Single(x => x.Id == 1);
+        source.PartialUrl = "https://steamcommunity.com/market/listings/440/";
+        database.Context.SaveChanges();
+        var service = new ManualCheckDataService(database.Factory);
+        var preset = await service.CreatePresetAsync(PresetInput("Personal order"), token);
+        var user = TestDb.TestUserId;
+        var setup = await service.PrepareRunSetupAsync(user, 1, preset.Id, null, null, false, [1], token);
+        setup.Products.Add(new ManualCheckProductInputDto { ProductId = 2, GameUrlId = 1, ProductName = "Second" });
+        setup.Products.Add(new ManualCheckProductInputDto { ProductId = 3, GameUrlId = 1, ProductName = "Third" });
+        var run = await service.CreateRunFromSetupAsync(setup, token);
+        Assert.That(await service.ClaimAndSkipAsync(run.Id, 0, setup, token), Is.False);
+        database.Context.ProductListOrders.Add(new ProductListOrder
+        {
+            UserId = user,
+            GameUrlId = 1,
+            ProductIdsJson = "[3,2,1]",
+            Revision = Guid.NewGuid()
+        });
+        database.Context.SaveChanges();
+
+        var pending = await service.PendingAsync(user, run.Id, false, token);
+        Assert.That(pending.Select(x => x.ProductId), Is.EqualTo(new long[] { 3, 2 }));
+        Assert.That(await service.ClaimAndSkipAsync(run.Id, 1, setup, token), Is.False);
+        Assert.That(setup.Products.Select(x => x.ProductId), Is.EqualTo(new long[] { 1, 3, 2 }));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task RequeueAsync_AfterTurn_OnlyAppendsOnce(bool lastClaimed)
+    {
+        using var database = TestDb.CreateSeededDatabase();
+        var token = CancellationToken.None;
+        var source = database.Context.GameUrls.Single(x => x.Id == 1);
+        source.PartialUrl = "https://steamcommunity.com/market/listings/440/";
+        database.Context.SaveChanges();
+        var service = new ManualCheckDataService(database.Factory);
+        var preset = await service.CreatePresetAsync(PresetInput("Late restore"), token);
+        var user = TestDb.TestUserId;
+        var setup = await service.PrepareRunSetupAsync(user, 1, preset.Id, null, null, false, [1], token);
+        setup.Products.Add(new ManualCheckProductInputDto { ProductId = 2, GameUrlId = 1, ProductName = "Second" });
+        var run = await service.CreateRunFromSetupAsync(setup, token);
+
+        Assert.That(await service.SkipAsync(user, run.Id, false, 1, 1, false, token), Is.True);
+        Assert.That(await service.ClaimAndSkipAsync(run.Id, 0, setup, token), Is.True);
+        if (lastClaimed)
+        {
+            Assert.That(await service.ClaimAndSkipAsync(run.Id, 1, setup, token), Is.False);
+        }
+        Assert.That(await service.RequeueAsync(user, run.Id, false, 1, 1, token), Is.True);
+        Assert.That(await service.RequeueAsync(user, run.Id, false, 1, 1, token), Is.False);
+        if (!lastClaimed)
+        {
+            Assert.That(await service.ClaimAndSkipAsync(run.Id, 1, setup, token), Is.False);
+        }
+        Assert.That(await service.ClaimAndSkipAsync(run.Id, 2, setup, token), Is.False);
+        Assert.That(setup.Products.Select(x => x.ProductId), Is.EqualTo(new long[] { 1, 2, 1 }));
+        Assert.That(await service.PendingAsync(user, run.Id, false, token), Is.Empty);
+    }
+
+    [Test]
+    public async Task RemovedAssignment_BlocksMemberResumeAndRerun()
+    {
+        using var database = TestDb.CreateSeededDatabase();
+        var token = CancellationToken.None;
+        var source = database.Context.GameUrls.Single(x => x.Id == 1);
+        source.PartialUrl = "https://steamcommunity.com/market/listings/440/";
+        database.Context.SaveChanges();
+        var service = new ManualCheckDataService(database.Factory);
+        var user = TestDb.TestUserId;
+        var preset = await service.CreateGlobalPresetAsync(user, PresetInput("Shared"), token);
+        var run = await service.CreateRunAsync(user, 1, preset.Id, null, false, [1], token);
+        await service.PauseAsync(run.Id, token);
+        await service.AssignGlobalPresetsAsync(user, 1, [], token);
+        var resume = await Assert.ThrowsAsync<ManualCheckRequestException>(() => service.ContinueAsync(run.Id, false, token));
+        var rerun = await Assert.ThrowsAsync<ManualCheckRequestException>(() => service.RerunAsync(run.Id, false, token));
+        Assert.That(resume!.StatusCode, Is.EqualTo(403));
+        Assert.That(rerun!.StatusCode, Is.EqualTo(403));
+    }
+
+    [Test]
+    public async Task RequeueAsync_BeforeTurn_PreservesPosition()
+    {
+        using var database = TestDb.CreateSeededDatabase();
+        var token = CancellationToken.None;
+        var source = database.Context.GameUrls.Single(x => x.Id == 1);
+        source.PartialUrl = "https://steamcommunity.com/market/listings/440/";
+        database.Context.SaveChanges();
+        var service = new ManualCheckDataService(database.Factory);
+        var preset = await service.CreatePresetAsync(PresetInput("Order"), token);
+        var user = TestDb.TestUserId;
+        var setup = await service.PrepareRunSetupAsync(user, 1, preset.Id, null, null, false, [1], token);
+        setup.Products.Add(new ManualCheckProductInputDto { ProductId = 2, GameUrlId = 1, ProductName = "Second" });
+        var run = await service.CreateRunFromSetupAsync(setup, token);
+
+        Assert.That(await service.SkipAsync(user, run.Id, false, 1, 1, false, token), Is.True);
+        Assert.That(await service.RequeueAsync(user, run.Id, false, 1, 1, token), Is.True);
+        var pending = await service.PendingAsync(user, run.Id, false, token);
+        Assert.That(pending.Select(x => x.ProductId), Is.EqualTo(new long[] { 1, 2 }));
+    }
+
     [TestCase(true)]
     [TestCase(false)]
     public async Task SkipAsync_OwnPendingProduct_RespectsScopeAndCheckOnce(bool persistent)
@@ -147,7 +252,7 @@ public sealed class ManualCheckDataServiceTests
         var token = CancellationToken.None;
         var input = PresetInput("Single with custom limit");
         input.ListingLimit = 37;
-        var preset = await service.CreatePresetAsync(input, token);
+        var preset = await service.CreateGlobalPresetAsync(TestDb.TestUserId, input, token);
         var run = await service.CreateRunAsync(TestDb.TestUserId, 1, preset.Id, null, false, [1], token);
         await service.PauseAsync(run.Id, token);
         await service.UpdateListingLimitAsync(run.Id, 45, token);
@@ -163,7 +268,7 @@ public sealed class ManualCheckDataServiceTests
         else
         {
             input.ListingLimit = 45;
-            await service.UpdatePresetAsync(preset.Id, input, token);
+            await service.UpdateGlobalPresetAsync(TestDb.TestUserId, preset.Id, input, token);
         }
 
         var adminCopy = await service.RerunAsync(run.Id, true, token);
@@ -847,11 +952,11 @@ public sealed class ManualCheckDataServiceTests
             CloseGroupCount = 1,
             ValueContains = "Craftable"
         });
-        var preset = await service.CreatePresetAsync(presetInput, CancellationToken.None);
+        var preset = await service.CreateGlobalPresetAsync(TestDb.TestUserId, presetInput, CancellationToken.None);
         var original = await service.CreateRunAsync(TestDb.TestUserId, source.Id, preset.Id, null, true, null, CancellationToken.None);
 
         presetInput.ListingLimit = 5;
-        await service.UpdatePresetAsync(preset.Id, presetInput, CancellationToken.None);
+        await service.UpdateGlobalPresetAsync(TestDb.TestUserId, preset.Id, presetInput, CancellationToken.None);
 
         database.Context.Products.Add(new Product
         {
@@ -892,7 +997,7 @@ public sealed class ManualCheckDataServiceTests
         var service = new ManualCheckDataService(database.Factory);
         var presetInput = PresetInput("Legacy snapshot");
         presetInput.ListingLimit = 37;
-        var preset = await service.CreatePresetAsync(presetInput, CancellationToken.None);
+        var preset = await service.CreateGlobalPresetAsync(TestDb.TestUserId, presetInput, CancellationToken.None);
         var original = await service.CreateRunAsync(TestDb.TestUserId, source.Id, preset.Id, null, false, null, CancellationToken.None);
 
         var originalRow = database.Context.ManualCheckRuns.Single(x => x.Id == original.Id);
@@ -922,7 +1027,7 @@ public sealed class ManualCheckDataServiceTests
             ConditionOperatorId = (long)ManualCheckConditionOperatorEnum.Or,
             NameContains = "attribute"
         });
-        var preset = await service.CreatePresetAsync(input, CancellationToken.None);
+        var preset = await service.CreateGlobalPresetAsync(TestDb.TestUserId, input, CancellationToken.None);
         var original = await service.CreateRunAsync(TestDb.TestUserId, source.Id, preset.Id, null, false, null, CancellationToken.None);
         var originalRow = database.Context.ManualCheckRuns.Single(x => x.Id == original.Id);
         var legacySetup = JObject.Parse(originalRow.SetupJson);
@@ -968,7 +1073,7 @@ public sealed class ManualCheckDataServiceTests
         database.Context.GameUrlsProducts.Add(new GameUrlProducts { GameUrlId = 1, ProductId = 3 });
         database.Context.SaveChanges();
         var service = new ManualCheckDataService(database.Factory);
-        var preset = await service.CreatePresetAsync(PresetInput("Selected"), CancellationToken.None);
+        var preset = await service.CreateGlobalPresetAsync(TestDb.TestUserId, PresetInput("Selected"), CancellationToken.None);
 
         var run = await service.CreateRunAsync(
             TestDb.TestUserId,
@@ -1160,7 +1265,7 @@ public sealed class ManualCheckDataServiceTests
         source.PartialUrl = "https://steamcommunity.com/market/listings/440/";
         database.Context.SaveChanges();
         var service = new ManualCheckDataService(database.Factory);
-        var preset = await service.CreatePresetAsync(PresetInput("Malformed snapshot"), CancellationToken.None);
+        var preset = await service.CreateGlobalPresetAsync(TestDb.TestUserId, PresetInput("Malformed snapshot"), CancellationToken.None);
         var original = await service.CreateRunAsync(TestDb.TestUserId, source.Id, preset.Id, null, false, null, CancellationToken.None);
         var row = database.Context.ManualCheckRuns.Single(x => x.Id == original.Id);
         var setup = JObject.Parse(row.SetupJson);
@@ -1260,7 +1365,7 @@ public sealed class ManualCheckDataServiceTests
         database.Context.GameUrlsProducts.Add(new GameUrlProducts { GameUrlId = 1, ProductId = 3 });
         database.Context.SaveChanges();
         var service = new ManualCheckDataService(database.Factory);
-        var preset = await service.CreatePresetAsync(PresetInput("Pausable"), CancellationToken.None);
+        var preset = await service.CreateGlobalPresetAsync(TestDb.TestUserId, PresetInput("Pausable"), CancellationToken.None);
         var run = await service.CreateRunAsync(TestDb.TestUserId, source.Id, preset.Id, null, false, [1, 3], CancellationToken.None);
         await service.MarkRunningAndGetRunAsync(run.Id, CancellationToken.None);
 

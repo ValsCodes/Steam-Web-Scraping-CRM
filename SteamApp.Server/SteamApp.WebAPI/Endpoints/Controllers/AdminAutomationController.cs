@@ -92,6 +92,14 @@ public sealed class AdminAutomationController(
             return Created($"/api/manual-checks/presets/{result.Id}", result);
         });
 
+    [HttpPut("manual-check-presets/lists/{gameUrlId:long}")]
+    public Task<IActionResult> AssignGlobalPresets(long gameUrlId, [FromBody] long[] presetIds, CancellationToken cancellationToken) =>
+        HandleTemplateMutationAsync(async userId =>
+        {
+            await manualCheckDataService.AssignGlobalPresetsAsync(userId, gameUrlId, presetIds, cancellationToken);
+            return NoContent();
+        });
+
     [HttpPut("manual-check-presets/{id:long}")]
     public async Task<IActionResult> UpdateGlobalPreset(
         long id,

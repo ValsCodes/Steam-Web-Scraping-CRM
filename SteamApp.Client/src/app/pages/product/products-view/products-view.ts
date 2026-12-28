@@ -12,7 +12,7 @@ import { MatMenuModule } from '@angular/material/menu';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { finalize, Subject, takeUntil } from 'rxjs';
 
-import { AuthService, GameService, ProductService, TagService } from '../../../services';
+import { AuthService, GameService, ProductService, ProductTagService, TagService } from '../../../services';
 import { Game, Product, Tag, UpdateProductStatus } from '../../../models';
 import { ConfirmDialogComponent } from '../../../components/confirm-dialog.component';
 import * as XLSX from 'xlsx';
@@ -38,6 +38,7 @@ import { groupByItemGroup } from '../../../common/item-grouping';
 export class ProductsView implements OnInit, OnDestroy {
   readonly isAdmin = inject(AuthService).getCurrentUser()?.isAdmin === true;
   displayedColumns: string[] = [
+    ...(this.isAdmin ? ['select'] : []),
     'gameName',
     'name',
     'tags',
@@ -132,6 +133,59 @@ export class ProductsView implements OnInit, OnDestroy {
       .pipe(takeUntil(this.destroy$))
       .subscribe(games => {
         this.games.set(games);
+      });
+  }
+
+  readonly selectedProducts = new Set<number>();
+  readonly selectedTags = new Set<number>();
+  readonly tagSearch = new FormControl('', { nonNullable: true });
+  readonly savingTags = signal(false);
+  readonly tagError = signal('');
+  removeTags = false;
+  private readonly productTags = inject(ProductTagService);
+
+  toggleId(ids: Set<number>, id: number, checked: boolean): void {
+    if (checked) {
+      ids.add(id);
+    } else {
+      ids.delete(id);
+    }
+  }
+
+  selectMatches(checked: boolean): void {
+    this.selectedProducts.clear();
+    if (checked) {
+      for (const product of this.dataSource.data) {
+        this.selectedProducts.add(product.id);
+      }
+    }
+  }
+
+  openTags(dialog: HTMLDialogElement): void {
+    this.selectedTags.clear();
+    this.tagSearch.reset();
+    this.tagError.set('');
+    this.removeTags = false;
+    dialog.showModal();
+  }
+
+  applyTags(dialog: HTMLDialogElement): void {
+    const gameId = this.gameIdControl.value;
+    if (!this.isAdmin || !gameId || this.savingTags() || !this.selectedProducts.size || !this.selectedTags.size) {
+      return;
+    }
+
+    this.savingTags.set(true);
+    this.tagError.set('');
+    this.productTags.bulk(gameId, [...this.selectedProducts], [...this.selectedTags], this.removeTags)
+      .pipe(takeUntil(this.destroy$), finalize(() => this.savingTags.set(false)))
+      .subscribe({
+        next: () => {
+          dialog.close();
+          this.selectedProducts.clear();
+          this.fetchProducts();
+        },
+        error: () => this.tagError.set('Could not update tags. Check your selection and retry.'),
       });
   }
 
@@ -339,6 +393,7 @@ export class ProductsView implements OnInit, OnDestroy {
       return matchesGame && matchesName && matchesRating && matchesTags;
     });
 
+    this.selectedProducts.clear();
     this.dataSource.data = filtered;
     this.paginator?.firstPage();
   }

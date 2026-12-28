@@ -53,6 +53,7 @@ describe('ManualModeV2 external link disclosure', () => {
     gameUrls = new Subject<GameUrl[]>();
     manualCheckService = jasmine.createSpyObj<ManualCheckService>('ManualCheckService', [
       'skip',
+      'requeue',
       'exclusions',
       'recordOpen',
       'createRun',
@@ -90,11 +91,15 @@ describe('ManualModeV2 external link disclosure', () => {
     spyOn(component, 'getAutomatedProductOutcome').and.returnValue('Pending');
     manualCheckService.skip.and.returnValue(of(void 0));
 
-    component.skipThisRun(product);
-    component.skipThisRun(product);
+    component.toggleRunSkip(product);
+    expect(component.skippedThisRun().has(42)).toBeTrue();
+    manualCheckService.requeue.and.returnValue(of(void 0));
+    component.toggleRunSkip(product);
+    expect(manualCheckService.requeue).toHaveBeenCalledOnceWith(run.id, false, run.gameUrlId, 42);
+    expect(component.skippedThisRun().has(42)).toBeFalse();
 
     expect(manualCheckService.skip).toHaveBeenCalledOnceWith(run.id, false, run.gameUrlId, 42, false);
-    expect(component.skippedThisRun().has(42)).toBeTrue();
+
     expect(component.savedExclusions().size).toBe(0);
     component.clearButtonClicked();
     expect(component.skippedThisRun().size).toBe(0);
@@ -776,6 +781,19 @@ describe('ManualModeV2 external link disclosure', () => {
     expect(component.products.map((product) => product.productName)).toEqual(['Loaded Item']);
   }));
 
+  it('explains why a member cannot start when presence expires during setup', () => {
+    spyOn(component.automationService, 'usage').and.returnValue({
+      unlimited: false, remainingSeconds: 240, presenceActive: false,
+    } as never);
+    component.gameIdControl.setValue(1);
+    component.selectedGameUrl = { id: 2, isActive: true, scrapingModeId: ScrapingModeEnum.ManualBatch } as never;
+    dialog.open.and.returnValue({ afterClosed: () => of({ mode: 'run', presetId: 3, bypassCache: false }) });
+    component.productsFiltered = [{ productId: 42, isActive: true }] as never;
+    component.automatedCheckButtonClicked();
+    expect(component.automatedCheckError).toContain('inactive');
+    expect(manualCheckService.createRun).not.toHaveBeenCalled();
+  });
+
   it('passes the manual refresh choice from the setup panel to the run request', fakeAsync(() => {
     const completed = runDetail('Succeeded', 0, 0);
     component.gameIdControl.setValue(1);
@@ -850,6 +868,22 @@ describe('ManualModeV2 external link disclosure', () => {
       productIds: [42],
     });
   }));
+
+  it('selects only the current page and previews the destination without committing the order', () => {
+    component.products = Array.from({ length: 28 }, (_, index) => ({
+      productId: index + 1, productName: String(index + 1), isActive: true,
+    } as GameUrlProduct));
+    component.productsFiltered = [...component.products];
+    component.pageStart = 25;
+    component.setPageSelected();
+    expect([...component.selectedProductIds]).toEqual([26, 27, 28]);
+    component.draggedProduct.set(component.products[0]);
+    component.dropIndex.set(26);
+    expect(component.previewPage.map(product => product.productId)).toEqual([27, 1, 28]);
+    expect(component.pageProducts.map(product => product.productId)).toEqual([26, 27, 28]);
+    component.endDrag();
+    expect(component.previewPage).toEqual(component.pageProducts);
+  });
 
   it('limits checks to visible products and drops selections hidden by filters', () => {
     component.products = [
@@ -1329,7 +1363,7 @@ describe('ManualModeV2 external link disclosure', () => {
     expect(component.productPreviewIds.size).toBe(0);
   });
 
-  it('previews only visible cards after filtering and clears the preview on sorting', () => {
+  it('previews only visible cards after filtering and clears the preview on sorting', fakeAsync(() => {
     component.ngOnInit();
     component.products = [
       { productId: 3, productName: 'Match', currentStock: 0 },
@@ -1338,6 +1372,9 @@ describe('ManualModeV2 external link disclosure', () => {
       { productId: 2, productName: 'Match', currentStock: 2 },
     ] as GameUrlProduct[];
     component.searchByNameFilterControl.setValue('Match');
+    tick(249);
+    expect(component.productsFiltered).toHaveSize(0);
+    tick(1);
     component.setProductSelected(3, true);
     component.onProductHover(2, new MouseEvent('mouseenter', { shiftKey: true }));
     expect([...component.productPreviewIds]).toEqual([3, 1, 2]);
@@ -1345,7 +1382,7 @@ describe('ManualModeV2 external link disclosure', () => {
     component.productSortControl.setValue('stock-descending');
     expect(component.productPreviewIds.size).toBe(0);
     component.ngOnDestroy();
-  });
+  }));
 
   it('does not preview without a visible anchor and clears the range on Select All', () => {
     component.productsFiltered = [3, 1, 4, 2].map(productId => ({ productId })) as GameUrlProduct[];

@@ -40,7 +40,7 @@ async function setupRun(page: Page, queue: boolean, products: object[] = []) {
     await page.goto('/manual-checks');
     await page.getByRole('button', { name: 'History', exact: true }).click();
     await page.getByRole('button', { name: 'Load', exact: true }).click();
-    await expect(page.getByText(/Checked 1 \/ 4 .*Skipped 1/)).toBeVisible();
+    await expect(page.getByText(/Processed 2 \/ 4 .*Skipped 1/)).toBeVisible();
   }
 }
 
@@ -62,7 +62,10 @@ test('product actions skip a pending item in this run only', async ({ page }) =>
   await expect(page.getByText('Skipped this run', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Product actions' }).click();
   await expect(page.getByRole('menuitem', { name: 'Skip this run' })).toHaveCount(0);
-  await expect(page.getByRole('menuitem', { name: 'Your rating' })).toBeVisible();
+  const restored = page.waitForRequest(r => r.method() === 'DELETE' && r.url().includes('/pending/17/10/42?'));
+  await page.getByRole('menuitem', { name: 'Requeue' }).click();
+  await restored;
+  await expect(page.getByText('Skipped this run', { exact: true })).toHaveCount(0);
 });
 
 for (const queue of [false, true]) {
@@ -96,16 +99,14 @@ for (const queue of [false, true]) {
       return fulfillJson(route, {});
     });
     await setupRun(page, queue);
-    await page.getByText('Pending products', { exact: true }).click();
+    await page.getByText('Queue · Pending and skipped', { exact: true }).click();
     const item = page.locator('details .item').filter({ hasText: 'List A' });
-    await item.getByRole('button', { name: 'Skip this run' }).click();
-    await expect(item.getByText(/Skipped for/)).toBeVisible();
     await item.getByRole('button', { name: 'Exclude until restored' }).click();
-    await item.getByRole('button', { name: /Restore for future runs/ }).click();
-    await expect(item.getByText(/Skipped for/)).toBeVisible();
-    await expect(item.getByRole('button', { name: 'Exclude until restored' })).toBeVisible();
-    await expect(page.locator('details .item').filter({ hasText: 'List B' }).getByRole('button', { name: 'Skip this run' })).toBeEnabled();
-    expect(mutations).toEqual(['temporary', 'save', 'restore']);
+    await item.getByRole('button', { name: 'Remove saved exclusion' }).click();
+    await expect(item.getByText('Skipped', { exact: true })).toBeVisible();
+    await expect(item.getByRole('button', { name: 'Requeue' })).toBeEnabled();
+    await expect(page.locator('details .item').filter({ hasText: 'List B' }).getByRole('button', { name: 'Skip for this run' })).toBeEnabled();
+    expect(mutations).toEqual(['save', 'restore']);
   });
 }
 

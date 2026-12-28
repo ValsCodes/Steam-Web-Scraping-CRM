@@ -152,6 +152,8 @@ public sealed class ManualChecksController(
             var presets = await dataService.GetPresetsAsync(userId, gameId, gameUrlId, cancellationToken);
             if (!User.IsInRole(SecurityPolicies.AdminRole))
             {
+                presets = presets.Where(preset => preset.Scope == "global" &&
+                    (gameUrlId.HasValue ? preset.GameUrlIds.Contains(gameUrlId.Value) : preset.GameUrlIds.Count > 0)).ToList();
                 foreach (var preset in presets)
                 {
                     preset.Criteria = [];
@@ -341,6 +343,23 @@ public sealed class ManualChecksController(
             {
                 return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Choose existing presets without overrides.");
             }
+            if (!User.IsInRole(SecurityPolicies.AdminRole))
+            {
+                if (!await dataService.UserOwnsGameUrlAsync(userId, input.GameUrlId, cancellationToken))
+                {
+                    return NotFound();
+                }
+
+                var choices = await dataService.GetPresetsAsync(userId, null, input.GameUrlId, cancellationToken);
+                var allowed = choices.Where(x => x.Scope == "global" && x.CanRun && x.GameUrlIds.Contains(input.GameUrlId))
+                    .Select(x => x.Id).ToHashSet();
+                if (input.PresetId is long id && !allowed.Contains(id) ||
+                    combination?.Terms.Any(term => !allowed.Contains(term.PresetId)) == true)
+                {
+                    return Problem(statusCode: StatusCodes.Status409Conflict, title: "Choose an assigned preset for this Product List.");
+                }
+            }
+
             ManualCheckRunSummaryDto run;
             if (input.FavoritesOnly || input.PrivateTemplate is not null || input.CheckExcludedOnce)
             {

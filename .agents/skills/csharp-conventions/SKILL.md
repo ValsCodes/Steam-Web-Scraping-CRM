@@ -95,3 +95,7 @@ Each class, record, struct, interface, enum, and delegate MUST have its own sour
 ## Completion checks
 
 Inspect every added/modified `.cs` file for one correctly named top-level type, subject to documented exceptions. Verify placement, namespaces, nearest implementation patterns, project references, resource ownership, and applicable async/broker/cache requirements. Inspect the final diff for structural drift and unnecessary layers, folders, or abstractions. Run validation required by `AGENTS.md` and applicable workflows; do not claim checks that were not performed.
+
+## Request diagnostics
+
+Use ILogger<T> and structured fields at operation boundaries. Include method, trace ID, elapsed time, outcome and safe failure type. Distinguish cancellation from errors, propagate the token through retries and I/O, and rethrow cancellation. Avoid duplicate exception logs and never log secrets, request bodies or raw query strings.

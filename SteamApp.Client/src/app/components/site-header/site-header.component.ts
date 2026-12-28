@@ -28,6 +28,19 @@ export class SiteHeaderComponent implements OnInit, OnDestroy {
     private readonly router: Router,
   ) {}
 
+  darkTheme = document.documentElement.dataset['theme'] === 'dark';
+
+  toggleTheme(): void {
+    this.darkTheme = !this.darkTheme;
+    const theme = this.darkTheme ? 'dark' : 'light';
+    document.documentElement.dataset['theme'] = theme;
+    try {
+      localStorage.setItem('steamapp.theme', theme);
+    } catch {
+      // The current page can still use the chosen palette when storage is disabled.
+    }
+  }
+
   ngOnInit(): void {
     this.auth.loggedIn$
       .pipe(takeUntil(this.destroy$))

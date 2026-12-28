@@ -28,7 +28,15 @@ public sealed class PendingProductBrowserTests
 {
     [Test]
     [Explicit("Requires the local Angular server, development certificate and Playwright Chromium.")]
-    public async Task PendingProducts_ManualAndRepeatedQueue_ApplyExclusionsToTheCorrectRuns()
+    public Task PendingProducts_ManualAndRepeatedQueue_ApplyExclusionsToTheCorrectRuns() =>
+        RunBrowserAsync("skips and saved exclusions");
+
+    [Test]
+    [Explicit("Requires the local Angular server, development certificate and Playwright Chromium.")]
+    public Task PersonalOrder_ReloadDuringActiveQueue_UpdatesOnlyRemainingChecks() =>
+        RunBrowserAsync("personal order");
+
+    private static async Task RunBrowserAsync(string scenario)
     {
         var client = Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory,
             "../../../../../SteamApp.Client"));
@@ -65,7 +73,8 @@ public sealed class PendingProductBrowserTests
             UseShellExecute = false,
             ArgumentList =
             {
-                "node_modules/@playwright/test/cli.js", "test", "--config=isolated.config.ts", "--workers=1"
+                "node_modules/@playwright/test/cli.js", "test", "--config=isolated.config.ts", "--workers=1",
+                "--grep", scenario
             }
         };
         if (Environment.GetEnvironmentVariable("STEAMAPP_HEADED") == "1")

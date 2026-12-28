@@ -63,3 +63,36 @@ test('only admins see aggregate statistics and product lists in the Admin menu',
   await expect(summary.getByText('12', { exact: true })).toBeVisible();
   await expect(summary.getByRole('row', { name: '2026-01-21 4 8' })).toBeVisible();
 });
+
+test('bulk tagging applies only the chosen tags to filtered rows after confirmation', async ({ page }) => {
+  await mockSteamApi(page, ['User', 'Admin']);
+  const writes: unknown[] = [];
+  await page.route('**/api/products', route => route.request().method() === 'OPTIONS' ? route.fallback() :
+    fulfillJson(route, [1, 2].map(id => ({
+      id, gameId: 1, gameName: 'Alpha Game', name: 'Item ' + id, tags: [], isActive: true,
+    }))));
+  await page.route('**/api/tags', route => route.request().method() === 'OPTIONS' ? route.fallback() :
+    fulfillJson(route, [{ id: 8, gameId: 1, name: 'Rare', isActive: true, itemGroupId: 1 }]));
+  await page.route('**/api/product-tags/bulk', route => {
+    if (route.request().method() === 'OPTIONS') return route.fallback();
+    expect(route.request().method()).toBe('PUT');
+    writes.push(route.request().postDataJSON());
+    return fulfillJson(route, {});
+  });
+  await signIn(page);
+  await page.goto('/products');
+  await page.locator('#products-filter-game').selectOption({ label: 'Alpha Game' });
+  await expect(page.getByText('Item 1', { exact: true })).toBeVisible();
+  await page.getByLabel('Select all filtered products').check();
+  const open = page.getByRole('button', { name: 'Bulk tagging (2)' });
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'Bulk tagging' });
+  await dialog.getByLabel('Rare').check();
+  await dialog.getByText('Cancel').click();
+  expect(writes).toEqual([]);
+  await open.click();
+  await dialog.getByLabel('Rare').check();
+  await dialog.getByText('Apply changes').click();
+  await expect(dialog).toBeHidden();
+  expect(writes).toEqual([{ gameId: 1, productIds: [1, 2], tagIds: [8], remove: false }]);
+});

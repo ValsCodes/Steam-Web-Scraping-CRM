@@ -134,12 +134,54 @@ public sealed partial class ManualCheckDataService(
         return await strategy.ExecuteAsync(() => CreatePresetInternalAsync(userId, userId, normalized, cancellationToken));
     }
 
+    public async Task AssignGlobalPresetsAsync(string userId, long gameUrlId, long[] presetIds, CancellationToken cancellationToken)
+    {
+        var desired = presetIds.ToHashSet();
+        if (desired.Count != presetIds.Length || desired.Count > MaxPresetGameUrls)
+        {
+            throw RequestError(StatusCodes.Status400BadRequest, "Choose up to 1000 distinct shared presets.");
+        }
+
+        await using var strategyDb = dbContextFactory.CreateDbContext();
+        await strategyDb.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var db = dbContextFactory.CreateDbContext();
+            await using var transaction = db.Database.IsRelational()
+                ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken)
+                : null;
+            var gameId = await db.GameUrls.Where(x => x.Id == gameUrlId)
+                .Select(x => (long?)x.GameId).SingleOrDefaultAsync(cancellationToken)
+                ?? throw RequestError(StatusCodes.Status404NotFound, "Product List not found.");
+            await ValidatePresetGameUrlsAsync(db, userId, gameId, [gameUrlId], cancellationToken);
+            var eligible = db.ManualCheckPresets.Where(x => x.UserId == null && x.GameId == gameId);
+            if (await eligible.CountAsync(x => presetIds.Contains(x.Id), cancellationToken) != desired.Count)
+            {
+                throw RequestError(StatusCodes.Status400BadRequest, "Choose shared presets for this game.");
+            }
+
+            var existing = await db.ManualCheckPresetGameUrls
+                .Where(x => x.GameUrlId == gameUrlId && eligible.Any(p => p.Id == x.ManualCheckPresetId))
+                .ToListAsync(cancellationToken);
+            var deletes = existing.Where(x => !desired.Contains(x.ManualCheckPresetId)).ToList();
+            var inserts = desired.Except(existing.Select(x => x.ManualCheckPresetId)).Select(id => new ManualCheckPresetGameUrl
+            {
+                GameUrlId = gameUrlId,
+                ManualCheckPresetId = id
+            }).ToList();
+            await ApplyPresetRelationsAsync(db, deletes, inserts, cancellationToken);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+        });
+    }
+
     public async Task<ManualCheckPresetDto> CreateGlobalPresetAsync(
         string administratorUserId,
         ManualCheckPresetWriteDto input,
         CancellationToken cancellationToken)
     {
-        var normalized = NormalizePreset(input);
+        var normalized = NormalizePreset(input, requireGameUrls: false);
         await using var strategyDb = dbContextFactory.CreateDbContext();
         var strategy = strategyDb.Database.CreateExecutionStrategy();
         return await strategy.ExecuteAsync(() =>
@@ -178,7 +220,7 @@ public sealed partial class ManualCheckDataService(
         ManualCheckPresetWriteDto input,
         CancellationToken cancellationToken)
     {
-        var normalized = NormalizePreset(input);
+        var normalized = NormalizePreset(input, requireGameUrls: false);
         await using var strategyDb = dbContextFactory.CreateDbContext();
         var strategy = strategyDb.Database.CreateExecutionStrategy();
         return await strategy.ExecuteAsync(() =>
@@ -386,6 +428,15 @@ public sealed partial class ManualCheckDataService(
             })
             .ToList();
 
+        await ApplyPresetRelationsAsync(db, deletes, inserts, cancellationToken);
+    }
+
+    private static async Task ApplyPresetRelationsAsync(
+        ApplicationDbContext db,
+        List<ManualCheckPresetGameUrl> deletes,
+        List<ManualCheckPresetGameUrl> inserts,
+        CancellationToken cancellationToken)
+    {
         if (db.Database.IsRelational())
         {
             if (deletes.Count > 0)
@@ -798,6 +849,17 @@ public sealed partial class ManualCheckDataService(
 
         // A rerun always disables bypass. Continuing reuses the saved setup unchanged.
         var combination = setup.PresetCombination;
+        var presetIds = combination is null
+            ? new[] { setup.PresetId.GetValueOrDefault() }
+            : combination.Terms.Select(x => x.PresetId).Distinct().ToArray();
+        var assigned = await db.ManualCheckPresetGameUrls.CountAsync(x =>
+            x.GameUrlId == setup.GameUrlId && presetIds.Contains(x.ManualCheckPresetId) &&
+            x.ManualCheckPreset.UserId == null && x.ManualCheckPreset.GameId == setup.GameId, cancellationToken);
+        if (presetIds.Length == 0 || assigned != presetIds.Length)
+        {
+            throw RequestError(StatusCodes.Status403Forbidden, "Select a replacement preset assigned to this Product List.");
+        }
+
         var allowedLimit = combination is null ? setup.OriginalPresetListingLimit : ManualCheckDefaults.ListingLimit;
         if (setup.PresetId.HasValue && combination is null && !allowedLimit.HasValue)
         {
@@ -1096,7 +1158,8 @@ public sealed partial class ManualCheckDataService(
     {
         await using var db = dbContextFactory.CreateDbContext();
         return await db.GameUrls.AsNoTracking().AnyAsync(
-            x => x.Id == gameUrlId,
+            x => x.Id == gameUrlId && (x.UserId == null || x.UserId == userId) &&
+                (x.Game.UserId == null || x.Game.UserId == userId),
             cancellationToken);
     }
 
@@ -1618,7 +1681,7 @@ public sealed partial class ManualCheckDataService(
             });
         }
 
-        return new ManualCheckSetupDto
+        var setup = new ManualCheckSetupDto
         {
             UserId = userId ?? string.Empty,
             PresetId = presetId,
@@ -1639,6 +1702,13 @@ public sealed partial class ManualCheckDataService(
             Products = inputs,
             RequestedAtUtc = DateTime.UtcNow
         };
+        var preference = await db.ProductListOrders.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.UserId == userId && x.GameUrlId == gameUrlId, cancellationToken);
+        if (preference is not null)
+        {
+            ApplyPersonalOrder(setup, 0, preference.Revision, preference.ProductIdsJson);
+        }
+        return setup;
     }
 
     private async Task<ManualCheckRunSummaryDto> CreateRunRowAsync(
@@ -1715,7 +1785,7 @@ public sealed partial class ManualCheckDataService(
         {
             throw RequestError(
                 StatusCodes.Status400BadRequest,
-                $"Choose between 1 and {MaxPresetGameUrls} distinct, positive Product Lists for the preset.");
+                $"Choose up to {MaxPresetGameUrls} distinct, positive Product Lists for the preset.");
         }
         var gameUrlIds = requestedGameUrlIds.Order().ToList();
 

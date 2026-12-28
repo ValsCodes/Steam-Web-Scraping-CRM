@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
+import { Observable, BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { AuthService, CurrentUser } from '../../services/auth/auth.service';
 
 import { ManualCheckPreset } from '../../models';
@@ -48,6 +48,7 @@ describe('ManualCheckSetupDialogComponent', () => {
       'updatePreset',
       'deletePreset',
       'clonePreset',
+      'assignGlobalPresets',
       'updateGlobalPreset',
       'deleteGlobalPreset',
     ]);
@@ -56,6 +57,7 @@ describe('ManualCheckSetupDialogComponent', () => {
       'create',
     ]);
     dialogRef = jasmine.createSpyObj('MatDialogRef', ['close']);
+    service.getCombinations.and.returnValue(of([]));
     service.getPresets.and.returnValue(of(presets.map((item) => ({
       ...item,
       criteria: item.criteria.map((criterion) => ({ ...criterion })),
@@ -132,11 +134,33 @@ describe('ManualCheckSetupDialogComponent', () => {
     fixture.detectChanges();
   }
 
+  it('can run an assigned preset when personal combinations fail to load', () => {
+    fixture.destroy();
+    currentUser.next({ isAdmin: false } as CurrentUser);
+    service.getCombinations.and.returnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+    fixture = TestBed.createComponent(ManualCheckSetupDialogComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+    expect(component.loadError).toBeFalse();
+    expect(component.combinationLoadFailed).toBeTrue();
+    component.startOrSave();
+    expect(dialogRef.close).toHaveBeenCalledWith(jasmine.objectContaining({ presetId: 2, mode: 'run' }));
+  });
+
   it('starts a single existing preset once without exposing the admin setup', () => {
     openAsUser();
     const content = fixture.nativeElement.textContent;
-    expect(content).toContain('Match any');
-    expect(content).toContain('Match all');
+    expect(content).toContain('Listings to check');
+    expect(content).toContain('Single check');
+    expect(content).toContain('Combined check');
+    const modes = fixture.nativeElement.querySelectorAll('input[name="checkType"]');
+    modes[1].click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Match any');
+    expect(fixture.nativeElement.textContent).toContain('Match all');
+    modes[0].click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('Match all');
     expect(content).not.toContain('Preset details');
     expect(content).not.toContain('Steam response cache');
     component.startOrSave();
@@ -182,6 +206,14 @@ describe('ManualCheckSetupDialogComponent', () => {
     component.removeCombinationRow(2);
     component.startOrSave();
     expect(dialogRef.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels the administrator lookup when the dialog is destroyed', () => {
+    const cancelled = jasmine.createSpy('cancelled');
+    service.getPresets.and.returnValue(new Observable(() => cancelled));
+    component.loadPresets();
+    fixture.destroy();
+    expect(cancelled).toHaveBeenCalledTimes(1);
   });
 
   it('preselects and prefills the requested game preset', () => {
@@ -654,6 +686,21 @@ describe('ManualCheckSetupDialogComponent', () => {
     expect(component.selectedPresetId).toBe(3);
   });
 
+  it('can clear shared assignments without changing personal or other list settings', () => {
+    service.getPresets.and.returnValue(of([presets[0], {
+      ...presets[1], scope: 'global', canEdit: false, gameUrlIds: [7, 8],
+    }]));
+    service.assignGlobalPresets.and.returnValue(of(undefined));
+    component.loadPresets();
+    expect(component.listAssignments.has(2)).toBeTrue();
+    component.toggleListAssignment(2);
+    component.saveListAssignments();
+    expect(service.assignGlobalPresets).toHaveBeenCalledOnceWith(7, []);
+    expect(component.assignedPresets.map(preset => preset.id)).toEqual([1]);
+    expect(component.selectedPreset?.gameUrlIds).toEqual([8]);
+    expect(component.assignmentsChanged).toBeFalse();
+  });
+
   it('lets admins save global URL assignments and delete using the admin endpoints', () => {
     selectGlobalPreset();
     currentUser.next({ id: 'admin', displayName: 'Admin', firstName: null, lastName: null,
@@ -662,7 +709,7 @@ describe('ManualCheckSetupDialogComponent', () => {
     service.updateGlobalPreset.and.returnValue(of({ ...component.selectedPreset!, gameUrlIds: [7, 8] }));
     fixture.detectChanges();
     const buttons = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>);
-    const saveButton = buttons.find((button) => button.textContent?.trim() === 'Save global changes')!;
+    const saveButton = buttons.find((button) => button.textContent?.trim() === 'Save shared changes')!;
     expect(saveButton.disabled).toBeFalse();
     saveButton.click();
 

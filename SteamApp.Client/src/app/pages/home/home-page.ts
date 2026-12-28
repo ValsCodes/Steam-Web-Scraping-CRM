@@ -32,7 +32,7 @@ export class HomePage {
 
   private readonly allSpotlightCards: readonly HomeSectionCard[] = [
     {
-      title: 'Manual Checks',
+      title: 'Product Scanner',
       route: '/manual-checks',
       category: 'Rules and Analysis',
       description:
@@ -53,11 +53,11 @@ export class HomePage {
 
   private readonly allWorkspaces: readonly HomeSectionCard[] = [
     {
-      title: 'Manual Checks',
+      title: 'Product Scanner',
       route: '/manual-checks',
       category: 'Analysis',
       description: 'Run presets or preset combinations with live progress, outcome filters, pause, and rerun controls.',
-      cta: 'Open Manual Checks',
+      cta: 'Open Product Scanner',
       accent: 'scrape',
     },
     {

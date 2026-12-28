@@ -14,6 +14,32 @@ namespace SteamApp.IntegrationTests.Data;
 public sealed class ManualCheckPresetRelationsIntegrationTests
 {
     [Test]
+    public async Task AssignGlobalPresetsAsync_ReplacesOnlySharedLinksForSelectedList()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlite(connection).Options;
+        await SeedAsync(options);
+        var service = new ManualCheckDataService(new PooledDbContextFactory<ApplicationDbContext>(options));
+        var personal = await service.CreatePresetAsync(Input("Mine", [1]), CancellationToken.None);
+        var shared = await service.CreateGlobalPresetAsync("owner", Input("Shared", [1, 3]), CancellationToken.None);
+        var unused = await service.CreateGlobalPresetAsync("owner", Input("Unused", []), CancellationToken.None);
+
+        await service.AssignGlobalPresetsAsync("owner", 1, [unused.Id], CancellationToken.None);
+        Assert.That(async () => await service.AssignGlobalPresetsAsync("owner", 1, [personal.Id], CancellationToken.None),
+            Throws.Exception);
+        Assert.That(async () => await service.AssignGlobalPresetsAsync("owner", 5, [shared.Id], CancellationToken.None),
+            Throws.Exception);
+        await using var db = new ApplicationDbContext(options);
+        var links = await db.ManualCheckPresetGameUrls.ToListAsync();
+        Assert.That(links.Select(x => (x.GameUrlId, x.ManualCheckPresetId)),
+            Is.EquivalentTo(new[] { (1L, personal.Id), (1L, unused.Id), (3L, shared.Id) }));
+
+        await service.AssignGlobalPresetsAsync("owner", 1, [], CancellationToken.None);
+        Assert.That(await db.ManualCheckPresetGameUrls.CountAsync(x => x.ManualCheckPresetId == unused.Id), Is.Zero);
+    }
+
+    [Test]
     public async Task PresetAssignments_ReconcileOnlyChangedRowsAndRollBackAfterInsertFailure()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");

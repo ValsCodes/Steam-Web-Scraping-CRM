@@ -40,6 +40,10 @@ export const test = base.extend<BrowserChecks>({
     await page.route('**/*', async route => {
       const request = route.request();
       const url = new URL(request.url());
+      // Angular may inline the stylesheet in the development server's index.
+      if (url.origin === 'https://fonts.gstatic.com' && request.resourceType() === 'font') {
+        return route.fulfill({ status: 204 });
+      }
       if (url.origin === 'https://fonts.googleapis.com' && request.resourceType() === 'stylesheet') {
         await route.fulfill({ contentType: 'text/css', body: '' });
         return;

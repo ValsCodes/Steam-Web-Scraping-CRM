@@ -1529,6 +1529,21 @@ namespace SteamApp.Infrastructure.Persistence.Migrations
                     b.ToTable("product", (string)null);
                 });
 
+            modelBuilder.Entity("SteamApp.Domain.Entities.ProductListOrder", b =>
+                {
+                    b.Property<string>("UserId").HasMaxLength(450).HasColumnType("nvarchar(450)");
+                    b.Property<long>("GameUrlId").HasColumnType("bigint");
+                    b.Property<string>("ProductIdsJson").IsRequired().HasColumnType("nvarchar(max)");
+                    b.Property<Guid>("Revision").HasColumnType("uniqueidentifier");
+                    b.HasKey("UserId", "GameUrlId");
+                    b.HasIndex("GameUrlId");
+                    b.ToTable("ProductListOrders");
+                    b.HasOne("SteamApp.Infrastructure.Identity.ApplicationUser", null).WithMany()
+                        .HasForeignKey("UserId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+                    b.HasOne("SteamApp.Domain.Entities.GameUrl", null).WithMany()
+                        .HasForeignKey("GameUrlId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+                });
+
             modelBuilder.Entity("SteamApp.Domain.Entities.ProductExclusion", b =>
                 {
                     b.Property<string>("UserId")

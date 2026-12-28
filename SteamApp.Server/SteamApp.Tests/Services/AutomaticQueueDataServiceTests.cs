@@ -339,10 +339,58 @@ public sealed class AutomaticQueueDataServiceTests
         });
     }
 
+    [Test]
+    public async Task PersonalOrder_ChangesPreparedBlocksWithoutReplayingClaimedProducts()
+    {
+        using var database = TestDb.CreateSeededDatabase();
+        PrepareManualSource(database);
+        foreach (var id in new long[] { 98, 99 })
+        {
+            database.Context.Products.Add(new Product { Id = id, GameId = 1, Name = $"Extra {id}", IsActive = true });
+            database.Context.GameUrlsProducts.Add(new GameUrlProducts { ProductId = id, GameUrlId = 1 });
+        }
+        database.Context.SaveChanges();
+        var token = CancellationToken.None;
+        var user = TestDb.TestUserId;
+        var checks = new ManualCheckDataService(database.Factory);
+        var preset = await checks.CreatePresetAsync(Preset("Repeated order"), token);
+        var service = CreateService(database, checks);
+        var definition = await service.CreateDefinitionAsync(user, new AutomaticQueueWriteDto
+        {
+            Name = "Personal order",
+            Blocks = [ManualBlock(preset.Id, [1, 98, 99]), ManualBlock(preset.Id, [1, 99])]
+        }, token);
+        var queue = await service.StartRunAsync(definition.Id, user, token);
+        await service.ProcessActiveRunsAsync(token);
+        var active = await service.GetRunAsync(queue.Id, user, token);
+        var child = active!.Blocks[0].ManualCheckRunId!.Value;
+        var first = (await checks.MarkRunningAndGetRunAsync(child, token))!.Setup;
+        Assert.That(await checks.ClaimAndSkipAsync(child, 0, first, token), Is.False);
+        database.Context.ProductListOrders.Add(new ProductListOrder
+        {
+            UserId = user,
+            GameUrlId = 1,
+            ProductIdsJson = "[99,98,1]",
+            Revision = Guid.NewGuid()
+        });
+        database.Context.SaveChanges();
+        Assert.That(await checks.ClaimAndSkipAsync(child, 1, first, token), Is.False);
+        Assert.That(first.Products.Select(x => x.ProductId), Is.EqualTo(new long[] { 1, 99, 98 }));
+        Assert.That(await checks.ClaimAndSkipAsync(child, 2, first, token), Is.False);
+        await checks.CompleteAsync(child, ManualCheckRunStatusEnum.Succeeded, new(), token);
+        await service.ProcessActiveRunsAsync(token);
+        await service.ProcessActiveRunsAsync(token);
+        var next = await service.GetRunAsync(queue.Id, user, token);
+        var second = next!.Blocks[1].ManualCheckRunId!.Value;
+        var repeated = (await checks.MarkRunningAndGetRunAsync(second, token))!.Setup;
+        Assert.That(await checks.ClaimAndSkipAsync(second, 0, repeated, token), Is.False);
+        Assert.That(repeated.Products.Select(x => x.ProductId), Is.EqualTo(new long[] { 99, 1 }));
+    }
+
     [TestCase(false, false)]
     [TestCase(true, false)]
     [TestCase(true, true)]
-    public async Task RequeueAsync_RepeatedBlocks_MovesToTailAndRestoresNextBlock(bool alreadySkipped, bool lastClaimed)
+    public async Task RequeueAsync_RepeatedBlocks_PreservesUpcomingSlotsAndRestoresNextBlock(bool alreadySkipped, bool lastClaimed)
     {
         using var database = TestDb.CreateSeededDatabase();
         PrepareManualSource(database);
@@ -380,17 +428,17 @@ public sealed class AutomaticQueueDataServiceTests
         Assert.That(await checks.RequeueAsync("other", queue.Id, true, 1, skipped, token), Is.False);
         Assert.That(await checks.RequeueAsync(user, queue.Id, true, 1, skipped, token), Is.True);
         Assert.That(await checks.RequeueAsync(user, queue.Id, true, 1, skipped, token), Is.False);
-        var cursor = alreadySkipped ? 1 : 0;
-        if (lastClaimed)
+        if (!alreadySkipped)
         {
-            snapshot = (await checks.GetRunAsync(child, token))!.Setup;
+            Assert.That(await checks.ClaimAndSkipAsync(child, 0, snapshot, token), Is.False);
         }
-        else
+        if (!lastClaimed)
         {
-            Assert.That(await checks.ClaimAndSkipAsync(child, cursor, snapshot, token), Is.False);
+            Assert.That(await checks.ClaimAndSkipAsync(child, 1, snapshot, token), Is.False);
         }
-        Assert.That(snapshot.Products.Skip(cursor).Select(x => x.ProductId), Is.EqualTo(new[] { other, skipped }));
-        Assert.That(await checks.ClaimAndSkipAsync(child, cursor + 1, snapshot, token), Is.False);
+
+        Assert.That(snapshot.Products.Select(x => x.ProductId), Is.EqualTo(new[] { skipped, other }));
+        Assert.That(snapshot.SkippedIndexes?.Count ?? 0, Is.EqualTo(alreadySkipped ? 1 : 0));
         await checks.CompleteAsync(child, ManualCheckRunStatusEnum.Succeeded, new(), token);
 
         await service.ProcessActiveRunsAsync(token);

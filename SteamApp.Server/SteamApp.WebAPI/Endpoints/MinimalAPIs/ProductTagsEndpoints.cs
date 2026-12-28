@@ -1,4 +1,6 @@
-﻿using Microsoft.EntityFrameworkCore;
+using System.Data;
+using EFCore.BulkExtensions;
+using Microsoft.EntityFrameworkCore;
 using SteamApp.Domain.Entities;
 using SteamApp.Contracts.Common;
 using SteamApp.Infrastructure.Persistence;
@@ -14,6 +16,10 @@ public static class ProductTagsEndpoints
                        .WithTags("ProductTags")
                        .RequireAuthorization(SecurityPolicies.ApiUser)
                        .RequireRateLimiting(SecurityPolicies.ApiRateLimit);
+
+        group.MapPut("/bulk", UpdateTagsAsync)
+            .RequireAuthorization(SecurityPolicies.AdminOnly)
+            .RequireAuthorization(SecurityPolicies.UserSession);
 
         // GET: /api/product-tags
         group.MapGet("/", async (
@@ -156,5 +162,57 @@ public static class ProductTagsEndpoints
         });
 
         return app;
+    }
+
+    private static async Task<IResult> UpdateTagsAsync(
+        ProductTagBulkDto input, ApplicationDbContext db, CancellationToken ct)
+    {
+        if (input.GameId <= 0 || input.ProductIds is not { Length: > 0 and <= 10000 } ||
+            input.TagIds is not { Length: > 0 and <= 100 } ||
+            (long)input.ProductIds.Length * input.TagIds.Length > 100000)
+        {
+            return Results.Problem(statusCode: 400, title: "Select up to 10,000 products, 100 tags and 100,000 pairs.");
+        }
+
+        var products = input.ProductIds.Distinct().Order().ToArray();
+        var tags = input.TagIds.Distinct().Order().ToArray();
+        return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            var productCount = await db.Products.CountAsync(p =>
+                p.UserId == null && p.GameId == input.GameId && products.Contains(p.Id), ct);
+            var tagCount = await db.Tags.CountAsync(t =>
+                t.UserId == null && t.GameId == input.GameId && tags.Contains(t.Id), ct);
+            if (productCount != products.Length || tagCount != tags.Length)
+            {
+                return Results.Problem(statusCode: 400, title: "Select catalog products and tags from the same game.");
+            }
+
+            var existing = await db.ProductTags.AsNoTracking()
+                .Where(x => products.Contains(x.ProductId) && tags.Contains(x.TagId))
+                .ToListAsync(ct);
+            if (input.Remove && existing.Count > 0)
+            {
+                await db.BulkDeleteAsync(existing, cancellationToken: ct);
+            }
+            else if (!input.Remove)
+            {
+                var assigned = existing.Select(x => (x.ProductId, x.TagId)).ToHashSet();
+                var additions = (from productId in products
+                                 from tagId in tags
+                                 where !assigned.Contains((productId, tagId))
+                                 select new ProductTags { ProductId = productId, TagId = tagId }).ToList();
+                if (additions.Count > 0)
+                {
+                    await db.BulkInsertAsync(additions, new BulkConfig
+                    {
+                        SqlBulkCopyOptions = SqlBulkCopyOptions.CheckConstraints | SqlBulkCopyOptions.FireTriggers,
+                    }, cancellationToken: ct);
+                }
+            }
+
+            await transaction.CommitAsync(ct);
+            return Results.NoContent();
+        });
     }
 }

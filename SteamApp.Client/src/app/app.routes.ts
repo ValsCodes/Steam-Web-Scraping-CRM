@@ -249,8 +249,8 @@ export const routes: Routes = [
         path: 'manual-checks',
         loadComponent: () =>
           import('./pages/manual-mode-v2/manual-mode-v2').then((m) => m.ManualModeV2),
-        title: 'Manual Checks',
-        data: { seo: { title: 'Manual Checks', canonicalPath: '/manual-checks' } },
+        title: 'Product Scanner',
+        data: { seo: { title: 'Product Scanner', canonicalPath: '/manual-checks' } },
       },
       {
         path: 'automatic-queue',

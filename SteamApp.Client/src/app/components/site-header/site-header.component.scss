@@ -70,3 +70,17 @@ a.active {
     flex-wrap: wrap;
   }
 }
+
+.appearance-switch {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  color: inherit;
+  font-size: 1.4rem;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  cursor: pointer;
+
+  &:hover, &:focus-visible { background: #39465b; color: white; }
+}

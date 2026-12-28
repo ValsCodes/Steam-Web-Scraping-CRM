@@ -35,3 +35,7 @@ Read and follow this skill before governed Angular work, including client tests.
 ## Completion checks
 
 Inspect the final diff for established feature placement, import conventions, contract alignment, lifecycle cleanup, async state, and applicable browser/session safeguards. Confirm visible behavior matches the request without unrelated redesign. Follow `AGENTS.md` validation policy and applicable testing/review workflows; report applicable unexecuted checks as `Not Verified`.
+
+## Request diagnostics
+
+Tie HTTP subscriptions to page and dialog destruction, cancel superseded reads and check sharing/interceptors for retained upstream requests. Verify cancellation with an unfinished observable. Correlate failures using API trace IDs without logging payloads or credentials.

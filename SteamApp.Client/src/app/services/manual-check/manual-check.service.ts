@@ -76,8 +76,8 @@ export class ManualCheckService {
   }
 
   getCombinations(gameId: number): Observable<ManualCheckCombination[]> {
-    return this.http.get<ManualCheckCombination[]>(`${this.baseUrl}/combinations`, { params: { gameId } })
-      .pipe(catchError(handleError));
+    // The setup dialog handles this optional lookup inline so an error cannot block a single check.
+    return this.http.get<ManualCheckCombination[]>(`${this.baseUrl}/combinations`, { params: { gameId } });
   }
 
   saveCombination(input: ManualCheckCombination): Observable<ManualCheckCombination> {
@@ -103,9 +103,19 @@ export class ManualCheckService {
       .pipe(catchError(handleError));
   }
 
+  createGlobalPreset(input: ManualCheckPresetWrite): Observable<ManualCheckPreset> {
+    return this.http.post<ManualCheckPreset>(g.localHost + 'api/admin/manual-check-presets', input)
+      .pipe(catchError(handleError));
+  }
+
   updateGlobalPreset(id: number, input: ManualCheckPresetWrite): Observable<ManualCheckPreset> {
     return this.http
       .put<ManualCheckPreset>(`${g.localHost}api/admin/manual-check-presets/${id}`, input)
+      .pipe(catchError(handleError));
+  }
+
+  assignGlobalPresets(listId: number, presetIds: number[]): Observable<void> {
+    return this.http.put<void>(g.localHost + 'api/admin/manual-check-presets/lists/' + listId, presetIds)
       .pipe(catchError(handleError));
   }
 

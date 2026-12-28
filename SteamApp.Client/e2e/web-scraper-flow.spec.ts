@@ -19,12 +19,8 @@ test('next opens the next manual product through external link disclosure', asyn
   await page.getByRole('button', { name: 'Load Products' }).click();
   await expect(page.getByText('1. Product 1')).toBeVisible();
   await expect(page.getByText('Unrated')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Product actions' }).first().click();
-  await page.getByRole('menuitem', { name: 'Your rating' }).click();
-  await expect(page.getByRole('menuitemradio', { name: '10/10' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: /^Batch / }).click();
+  await expect(page.getByRole('menuitem', { name: 'Your rating' })).toHaveCount(0);
+  await page.locator('summary').filter({ hasText: /^Batch$/ }).click();
   await page.getByRole('spinbutton', { name: 'Size', exact: true }).fill('2');
   const recorded = page.waitForResponse(response => response.url().endsWith('/opens/batch') && response.request().method() === 'POST');
   await page.getByRole('button', { name: /Next/ }).click();

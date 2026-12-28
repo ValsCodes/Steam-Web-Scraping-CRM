@@ -24,13 +24,15 @@ public static class GameUrlProductsEndpoints
             .RequireAuthorization(SecurityPolicies.ApiUser)
             .RequireRateLimiting(SecurityPolicies.ApiRateLimit);
 
+        group.MapPut("{gameUrlId:long}/order", MoveProductAsync)
+            .RequireAuthorization(SecurityPolicies.UserSession);
+
         group.MapGet("/", async (HttpContext httpContext, ApplicationDbContext db, CancellationToken ct) =>
         {
             var userId = httpContext.User.GetUserId();
             if (userId is null) { return Results.Unauthorized(); }
 
-            var items = await ProjectProducts(db, VisibleProducts(db, httpContext), userId)
-                .ToListAsync(ct);
+            var items = await ProjectProductsAsync(db, VisibleProducts(db, httpContext), userId, ct);
             return Results.Ok(items);
         }).RequireAuthorization(SecurityPolicies.UserSession);
 
@@ -46,14 +48,24 @@ public static class GameUrlProductsEndpoints
         });
 
         group.MapGet("{gameUrlId:long}", async (
-            long gameUrlId, HttpContext httpContext, ApplicationDbContext db, CancellationToken ct) =>
+            long gameUrlId, HttpContext httpContext, ApplicationDbContext db,
+            ILogger<Program> logger, CancellationToken ct) =>
         {
             var userId = httpContext.User.GetUserId();
             if (userId is null) { return Results.Unauthorized(); }
 
-            var items = await ProjectProducts(db, VisibleProducts(db, httpContext)
-                    .Where(x => x.GameUrlId == gameUrlId), userId)
-                .ToListAsync(ct);
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            var order = await ReadOrderAsync(db, userId, gameUrlId, ct);
+            var orderTime = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+            var positions = order.Select((id, index) => (id, index)).ToDictionary(x => x.id, x => x.index);
+            var orderReady = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+            var items = await ProjectProductsAsync(db, VisibleProducts(db, httpContext)
+                .Where(x => x.GameUrlId == gameUrlId).OrderBy(x => x.ProductId), userId, ct, positions);
+            var productsReady = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+            logger.LogInformation(
+                "LoadProducts list {ListId}: order lookup {OrderMs:F1} ms, order map {MapMs:F1} ms, products and sorting {ProductsMs:F1} ms, {Count} rows, trace {TraceId}",
+                gameUrlId, orderTime.TotalMilliseconds, (orderReady - orderTime).TotalMilliseconds,
+                (productsReady - orderReady).TotalMilliseconds, items.Count, httpContext.TraceIdentifier);
             return Results.Ok(items);
         }).RequireAuthorization(SecurityPolicies.UserSession);
 
@@ -516,6 +528,65 @@ public static class GameUrlProductsEndpoints
         return Results.NoContent();
     }
 
+    private static async Task<long[]> ReadOrderAsync(ApplicationDbContext db, string userId, long gameUrlId, CancellationToken ct)
+    {
+        var json = await db.ProductListOrders.AsNoTracking()
+            .Where(x => x.GameUrlId == gameUrlId && x.UserId == userId)
+            .Select(x => x.ProductIdsJson).SingleOrDefaultAsync(ct);
+        return json is null ? [] : System.Text.Json.JsonSerializer.Deserialize<long[]>(json) ?? [];
+    }
+
+    private static async Task<IResult> MoveProductAsync(
+        long gameUrlId, MoveProductDto input, HttpContext context, ApplicationDbContext db, ILogger<Program> logger, CancellationToken ct)
+    {
+        var userId = context.User.GetUserId();
+        if (userId is null)
+        {
+            return Results.Unauthorized();
+        }
+        if (input.PreviousOrder is not { Length: > 0 and <= 10000 } || input.Position < 1 ||
+            input.Position > input.PreviousOrder.Length || !input.PreviousOrder.Contains(input.ProductId))
+        {
+            return Results.BadRequest();
+        }
+
+        return await db.Database.CreateExecutionStrategy().ExecuteAsync(async attemptToken =>
+        {
+            db.ChangeTracker.Clear();
+            await using var tx = db.Database.IsRelational()
+                ? await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, attemptToken) : null;
+            var saved = await db.ProductListOrders.SingleOrDefaultAsync(x =>
+                x.UserId == userId && x.GameUrlId == gameUrlId, attemptToken);
+            var active = await ActiveRelations(db).Where(x => x.GameUrlId == gameUrlId)
+                .Select(x => x.ProductId).Order().ToListAsync(attemptToken);
+            var remaining = active.ToHashSet();
+            var ids = saved is null ? [] : System.Text.Json.JsonSerializer.Deserialize<List<long>>(saved.ProductIdsJson) ?? [];
+            var ordered = ids.Where(remaining.Remove).Concat(active.Where(remaining.Contains)).ToList();
+            if (!ordered.SequenceEqual(input.PreviousOrder))
+            {
+                logger.LogWarning("MoveProductAsync rejected stale order for list {ListId}, current count {Count}, submitted count {SubmittedCount}, trace {TraceId}",
+                    gameUrlId, ordered.Count, input.PreviousOrder.Length, context.TraceIdentifier);
+                return Results.Conflict();
+            }
+
+            ordered.Remove(input.ProductId);
+            ordered.Insert(input.Position - 1, input.ProductId);
+            if (saved is null)
+            {
+                saved = new ProductListOrder { UserId = userId, GameUrlId = gameUrlId, ProductIdsJson = "[]" };
+                db.ProductListOrders.Add(saved);
+            }
+            saved.ProductIdsJson = System.Text.Json.JsonSerializer.Serialize(ordered);
+            saved.Revision = Guid.NewGuid();
+            await db.SaveChangesAsync(attemptToken);
+            if (tx is not null)
+            {
+                await tx.CommitAsync(attemptToken);
+            }
+            return Results.NoContent();
+        }, ct);
+    }
+
     private static IQueryable<GameUrlProducts> VisibleProducts(ApplicationDbContext db, HttpContext context)
     {
         var admin = context.User.IsInRole(SecurityPolicies.AdminRole);
@@ -527,31 +598,51 @@ public static class GameUrlProductsEndpoints
             x.Product.UserId == null && x.GameUrl.UserId == null && x.Product.Game.UserId == null);
     }
 
-    private static IQueryable<object> ProjectProducts(ApplicationDbContext db, IQueryable<GameUrlProducts> query, string userId)
+    private static async Task<IReadOnlyList<object>> ProjectProductsAsync(
+        ApplicationDbContext db, IQueryable<GameUrlProducts> query, string userId, CancellationToken ct,
+        Dictionary<long, int>? positions = null)
     {
-        return query.Select(x => new
-        {
-            x.ProductId,
-            ProductName = x.Product.Name,
-            x.GameUrlId,
-            GameUrlName = x.GameUrl.Name,
-            x.GameUrl.ScrapingModeId,
-            ScrapingModeName = x.GameUrl.ScrapingMode != null ? x.GameUrl.ScrapingMode.Name : null,
-            Tags = x.Product.ProductTags.Select(y => y.Tag.Name),
-            FullUrl = x.Product.Name != null
-                ? x.GameUrl.PartialUrl + UrlUtilities.UrlEncode(x.Product.Name)
-                : x.GameUrl.PartialUrl,
-            x.Product.IsActive,
-            IsFavorite = x.Product.Favorites.Any(f => f.UserId == userId),
-            CommunityAverage = x.Product.Votes.Average(v => (double?)v.Score),
-            VoteCount = x.Product.Votes.Count(),
-            MyScore = x.Product.Votes.Where(v => v.UserId == userId).Select(v => (int?)v.Score).FirstOrDefault(),
-            CurrentStock = db.InventoryChanges
-                .Where(change => change.UserId == userId && change.ProductId == x.ProductId && change.GameUrlId == x.GameUrlId)
-                .OrderByDescending(change => change.Id)
-                .Select(change => change.NewStock)
-                .FirstOrDefault(),
-        });
+        // Aggregate once per visible product, independently of the number of tags on its card.
+        var productIds = query.Select(x => x.ProductId);
+        var ratings = db.ProductVotes
+            .Where(vote => productIds.Contains(vote.ProductId))
+            .GroupBy(vote => vote.ProductId)
+            .Select(group => new
+            {
+                ProductId = group.Key,
+                Average = group.Average(vote => (double?)vote.Score),
+                Count = group.Count(),
+                Mine = group.Max(vote => vote.UserId == userId ? (int?)vote.Score : null)
+            });
+
+        var items = await query.AsSplitQuery()
+            .LeftJoin(ratings, x => x.ProductId, rating => rating.ProductId, (x, rating) => new
+            {
+                x.ProductId,
+                ProductName = x.Product.Name,
+                x.GameUrlId,
+                GameUrlName = x.GameUrl.Name,
+                x.GameUrl.ScrapingModeId,
+                ScrapingModeName = x.GameUrl.ScrapingMode != null ? x.GameUrl.ScrapingMode.Name : null,
+                Tags = x.Product.ProductTags.Select(y => y.Tag.Name),
+                FullUrl = x.Product.Name != null
+                    ? x.GameUrl.PartialUrl + UrlUtilities.UrlEncode(x.Product.Name)
+                    : x.GameUrl.PartialUrl,
+                x.Product.IsActive,
+                IsFavorite = x.Product.Favorites.Any(f => f.UserId == userId),
+                CommunityAverage = rating!.Average,
+                VoteCount = (int?)rating!.Count ?? 0,
+                MyScore = rating!.Mine,
+                CurrentStock = db.InventoryChanges
+                    .Where(change => change.UserId == userId && change.ProductId == x.ProductId && change.GameUrlId == x.GameUrlId)
+                    .OrderByDescending(change => change.Id)
+                    .Select(change => change.NewStock)
+                    .FirstOrDefault(),
+            }).ToListAsync(ct);
+        ct.ThrowIfCancellationRequested();
+        return positions is null || positions.Count == 0
+            ? items
+            : items.OrderBy(x => positions.GetValueOrDefault(x.ProductId, int.MaxValue)).ToList();
     }
 
     private static async Task<IResult> UpdateCurrentStockAsync(

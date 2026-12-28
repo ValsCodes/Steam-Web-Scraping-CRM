@@ -1,5 +1,6 @@
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, DestroyRef, Component, inject, OnInit } from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
@@ -124,6 +125,7 @@ export class AdvancedStockDialogComponent implements OnInit {
   readonly data = inject<AdvancedStockDialogData>(MAT_DIALOG_DATA);
   private readonly dialogRef = inject<MatDialogRef<AdvancedStockDialogComponent, number>>(MatDialogRef);
   private readonly gameUrlProductService = inject(GameUrlProductService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly cdr = inject(ChangeDetectorRef);
   readonly stockControl = new FormControl<number | null>(this.data.currentStock, [
     Validators.required,
@@ -203,7 +205,7 @@ export class AdvancedStockDialogComponent implements OnInit {
     this.error = '';
     this.busy = true;
     this.cdr.markForCheck();
-    operation().pipe(finalize(() => {
+    operation().pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
       this.busy = false;
       this.cdr.markForCheck();
     })).subscribe({
@@ -226,7 +228,7 @@ export class AdvancedStockDialogComponent implements OnInit {
       this.data.gameUrlId,
       page,
       this.pageSize,
-    ).pipe(finalize(() => {
+    ).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
       this.historyLoading = false;
       this.cdr.markForCheck();
     })).subscribe({

@@ -50,7 +50,7 @@ for (const role of ['MEMBER', 'ADMIN']) {
     expect((await profile).status()).toBe(200);
     await expect(page.getByRole('heading', { name: 'Privacy and personal data' })).toBeVisible();
 
-    await page.getByRole('link', { name: 'Manual Checks', exact: true }).first().click();
+    await page.getByRole('link', { name: 'Product Scanner', exact: true }).first().click();
     const game = page.getByRole('combobox', { name: 'Game', exact: true });
     await expect(game.locator('option').nth(1)).toBeAttached();
     await game.selectOption({ index: 1 });

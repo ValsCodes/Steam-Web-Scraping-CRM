@@ -20,6 +20,7 @@ import {
   merge,
   Observable,
   of,
+  debounceTime,
   startWith,
   Subject,
   switchMap,
@@ -145,7 +146,6 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     }
   }
 
-  readonly ratingOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
   readonly games$ = new BehaviorSubject<readonly Game[]>([]);
   readonly gameUrlsFiltered$ = new BehaviorSubject<readonly GameUrl[]>([]);
@@ -175,7 +175,157 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   favoriteCount = 0;
   private gridRevision = 0;
   private readonly cancelGridLoad = new Subject<void>();
-  readonly pageSize = 48;
+  readonly pageSize = 25;
+  readonly moving = signal(false);
+  readonly draggedId = signal<number | null>(null);
+  readonly edge = signal(0);
+  readonly dropIndex = signal<number | null>(null);
+  private edgeTimer?: ReturnType<typeof setInterval>;
+  private dragOrigin = 0;
+
+  get canMove(): boolean {
+    return !this.gridLoading && !this.moving() && this.productSortControl.value === 'default' &&
+      this.productsFiltered.length === this.products.length && this.removedProductIds.size === 0 &&
+      !this.favoritesOnly && !this.searchByNameFilterControl.value && !this.tagsFilter.length &&
+      this.searchByStockFilterControl.value === null && this.stockStateFilterControl.value === 'all' && this.searchByRatingFilterControl.value === null &&
+      this.automatedOutcomeFilter === 'All' && this.products.length > 1 && this.products.length <= 10000;
+  }
+
+  private pointer: number | null = null;
+  private pointerGrid: HTMLElement | null = null;
+
+  readonly dragPoint = signal({ x: 0, y: 0 });
+  readonly draggedProduct = signal<GameUrlProduct | null>(null);
+
+  get previewPage(): GameUrlProduct[] {
+    const target = this.dropIndex();
+    const item = this.draggedProduct();
+    if (target === null || !item) return this.pageProducts;
+    const reordered = this.products.filter(product => product.productId !== item.productId);
+    reordered.splice(target, 0, item);
+    return reordered.slice(this.pageStart, this.pageStart + this.pageSize);
+  }
+
+  startDrag(event: PointerEvent, id: number, grid: HTMLElement): void {
+    if (!this.canMove || !event.isPrimary || event.button !== 0 || this.pointer !== null) return;
+    this.dragOrigin = this.pageStart;
+    this.pointer = event.pointerId;
+    this.pointerGrid = grid;
+    // Keep a simple click on the handle. Transfer capture before paging can detach it.
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    this.dragPoint.set({ x: event.clientX, y: event.clientY });
+    this.draggedProduct.set(this.products.find(product => product.productId === id) ?? null);
+    this.draggedId.set(id);
+    this.clearProductPreview();
+  }
+
+  dragOverGrid(event: PointerEvent): void {
+    const id = this.draggedId();
+    const grid = this.pointerGrid;
+    if (id === null || !grid || this.pointer !== event.pointerId) return;
+    this.dragPoint.set({ x: event.clientX, y: event.clientY });
+    if (event.type === 'pointermove' && !grid.hasPointerCapture(event.pointerId)) {
+      grid.setPointerCapture(event.pointerId);
+    }
+    const target = document.elementFromPoint(event.clientX, event.clientY);
+    const zone = target?.closest<HTMLElement>('[data-page-edge]');
+    if (zone && grid.contains(zone)) {
+      this.dropIndex.set(null);
+      this.hoverEdge(Number(zone.dataset['pageEdge']));
+      return;
+    }
+
+    this.leaveEdge();
+    const card = target?.closest<HTMLElement>('[data-card-index]');
+    if (!card || !grid.contains(card)) {
+      this.dropIndex.set(null);
+      return;
+    }
+    const rect = card.getBoundingClientRect();
+    const slot = this.pageStart + Number(card.dataset['cardIndex']) + Number(event.clientX > rect.left + rect.width / 2);
+    const from = this.products.findIndex(row => row.productId === id);
+    this.dropIndex.set(slot - Number(from < slot));
+  }
+
+  private hoverEdge(direction: number): void {
+    if (this.edge() === direction) return;
+    this.leaveEdge();
+    this.edge.set(direction);
+    this.edgeTimer = setInterval(() => {
+      this.movePage(direction);
+      this.cdr.markForCheck();
+      if ((direction < 0 && this.pageStart === 0) || (direction > 0 && this.pageStart + this.pageSize >= this.products.length)) {
+        this.leaveEdge();
+      }
+    }, 500);
+  }
+
+  private leaveEdge(): void {
+    clearInterval(this.edgeTimer);
+    this.edge.set(0);
+  }
+
+  endDrag(): void {
+    this.leaveEdge();
+    if (this.draggedId() !== null) this.pageStart = this.dragOrigin;
+    this.draggedId.set(null);
+    this.draggedProduct.set(null);
+    this.dropIndex.set(null);
+    if (this.pointer !== null && this.pointerGrid?.hasPointerCapture(this.pointer)) {
+      this.pointerGrid.releasePointerCapture(this.pointer);
+    }
+    this.pointerGrid = null;
+    this.pointer = null;
+  }
+
+  dropCard(event: PointerEvent): void {
+    if (this.pointer !== event.pointerId) return;
+    this.dragOverGrid(event);
+    const id = this.draggedId();
+    const target = this.dropIndex();
+    this.endDrag();
+    if (id !== null && target !== null) this.savePosition(id, target + 1);
+  }
+
+  savePosition(id: number, position: number): void {
+    const listId = this.selectedGameUrl?.id;
+    const from = this.products.findIndex(product => product.productId === id);
+    if (!listId || !this.canMove || from < 0 || !Number.isInteger(position) || position < 1 ||
+        position > this.products.length || from === position - 1) return;
+
+    this.moving.set(true);
+    this.productRelationError = '';
+    this.gameUrlProductService.moveProduct(listId, id, position, this.products.map(row => row.productId))
+      .pipe(takeUntil(this.destroy$), finalize(() => this.moving.set(false)))
+      .subscribe({
+        next: () => {
+          if (this.selectedGameUrl?.id !== listId) return;
+          const item = this.products.find(row => row.productId === id);
+          if (!item || this.products[from] !== item) {
+            this.loadProductsGrid(listId);
+            return;
+          }
+          this.products.splice(from, 1);
+          this.products.splice(position - 1, 0, item);
+          this.loadFilteredProducts();
+          if (this.canShowPosition(position)) {
+            this.pageStart = Math.floor((position - 1) / this.pageSize) * this.pageSize;
+          }
+          this.cdr.markForCheck();
+        },
+        error: error => {
+          if (this.selectedGameUrl?.id !== listId) return;
+          this.productRelationError = error.status === 409
+            ? 'The list changed. Reload products and try again.' : 'The move could not be saved.';
+          this.cdr.markForCheck();
+        },
+      });
+  }
+
+  private canShowPosition(position: number): boolean {
+    return this.productsFiltered.length === this.products.length && position <= this.productsFiltered.length;
+  }
+
   pageStart = 0;
 
   get pageProducts(): GameUrlProduct[] {
@@ -328,9 +478,17 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     return `Automation allowance: ${Math.floor(remaining / 60)}m ${remaining % 60}s remaining`;
   }
 
-  get automationUnavailable(): boolean {
+  get automationBlockReason(): string {
     const usage = this.automationService.usage();
-    return !usage || (!usage.unlimited && (!usage.presenceActive || (usage.remainingSeconds ?? 0) <= 0));
+    if (!usage) return 'Waiting for your automation allowance. Refresh to try again.';
+    if (usage.unlimited) return '';
+    if (!usage.presenceActive) return 'Your browser session is inactive. Return to this tab and refresh the allowance.';
+    if ((usage.remainingSeconds ?? 0) <= 0) return 'Your automation allowance has been used up. Try again when it renews.';
+    return '';
+  }
+
+  get automationUnavailable(): boolean {
+    return !!this.automationBlockReason;
   }
 
   get automationPauseMessage(): string | null {
@@ -414,7 +572,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
       });
 
     this.searchByNameFilterControl.valueChanges
-      .pipe(startWith(this.searchByNameFilterControl.value), takeUntil(this.destroy$))
+      .pipe(debounceTime(250), takeUntil(this.destroy$))
       .subscribe(() => {
         this.loadFilteredProducts();
         this.cdr.markForCheck();
@@ -465,6 +623,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.endDrag();
     this.automatedRunStop$.next();
     this.automatedRunStop$.complete();
     this.destroy$.next();
@@ -709,7 +868,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
       runSelection: productIds,
     };
 
-    this.dialog.open<ManualCheckSetupDialogComponent, ManualCheckSetupDialogData, ManualCheckSetupDialogResult>(
+    const setup = this.dialog.open<ManualCheckSetupDialogComponent, ManualCheckSetupDialogData, ManualCheckSetupDialogResult>(
       ManualCheckSetupDialogComponent,
       {
         data,
@@ -719,7 +878,9 @@ export class ManualModeV2 implements OnInit, OnDestroy {
         panelClass: 'manual-check-setup-dialog-panel',
         disableClose: true,
       },
-    ).afterClosed().pipe(takeUntil(this.destroy$)).subscribe((result) => {
+    );
+    this.destroy$.pipe(takeUntil(setup.afterClosed())).subscribe(() => setup.close());
+    setup.afterClosed().pipe(takeUntil(this.destroy$)).subscribe((result) => {
       if (result === undefined || result.mode !== 'run' || this.selectedGameUrl?.id !== source.id) {
         return;
       }
@@ -891,25 +1052,28 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     return trace?.matchEvaluated ? 'No match' : 'Pending';
   }
 
-  skipThisRun(product: GameUrlProduct): void {
+  toggleRunSkip(product: GameUrlProduct): void {
+    const restoring = this.skippedThisRun().has(product.productId);
     const run = this.automatedRun;
     if (!run || !this.automatedRunActive || this.skippingProduct() !== null ||
-        this.getAutomatedProductOutcome(product.productId) !== 'Pending' ||
-        this.skippedThisRun().has(product.productId)) {
+        (!restoring && this.getAutomatedProductOutcome(product.productId) !== 'Pending')) {
       return;
     }
 
     this.skippingProduct.set(product.productId);
-    this.manualCheckService.skip(run.id, false, run.gameUrlId, product.productId, false).pipe(
+    const request = restoring
+      ? this.manualCheckService.requeue(run.id, false, run.gameUrlId, product.productId)
+      : this.manualCheckService.skip(run.id, false, run.gameUrlId, product.productId, false);
+    request.pipe(
       takeUntil(this.automatedRunStop$),
       takeUntil(this.destroy$),
       finalize(() => this.skippingProduct.set(null)),
     ).subscribe({
-      next: () => this.markSkipped(product.productId),
+      next: () => restoring ? this.clearSkip(product.productId) : this.markSkipped(product.productId),
       error: error => {
         this.automatedCheckWarning = error.status === 409
           ? 'This product has already started or finished.'
-          : 'Unable to skip this product. Try again.';
+          : 'Unable to update this product in the queue. Try again.';
         this.cdr.markForCheck();
       },
     });
@@ -1103,10 +1267,14 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  setFilteredProductsSelected(selected: boolean): void {
+  setPageSelected(): void {
+    this.setFilteredProductsSelected(true, this.pageProducts);
+  }
+
+  setFilteredProductsSelected(selected: boolean, products = this.productsFiltered): void {
     this.clearProductPreview();
     this.productSelectionAnchor = null;
-    for (const product of this.productsFiltered) {
+    for (const product of products) {
       if (selected && !this.isProductRemoved(product.productId) && !this.isProductRelationUpdating(product.productId)) {
         this.selectedProductIds.add(product.productId);
       } else {
@@ -1275,7 +1443,6 @@ export class ManualModeV2 implements OnInit, OnDestroy {
       });
   }
 
-  batchExpanded = false;
 
   openSelectedProductsButtonClicked(): void {
     if (this.selectedVisibleProductCount > 0) {
@@ -1588,6 +1755,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   }
 
   private loadFilteredProducts(): void {
+    this.endDrag();
     this.pageStart = 0;
     this.clearProductPreview();
     this.productSelectionAnchor = null;
@@ -1704,6 +1872,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   }
 
   private loadProductsGrid(gameUrlId: number): void {
+    this.endDrag();
     const revision = ++this.gridRevision;
     this.cancelGridLoad.next();
     this.gridLoading = true;
@@ -1753,7 +1922,9 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     favoritesOnly = false,
   ): void {
     if (this.automationUnavailable) {
+      this.automatedCheckError = this.automationBlockReason;
       this.automationService.refreshUsage();
+      this.cdr.markForCheck();
       return;
     }
     if (productIds?.length) {

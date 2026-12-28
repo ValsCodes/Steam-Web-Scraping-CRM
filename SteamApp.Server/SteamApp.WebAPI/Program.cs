@@ -395,6 +395,7 @@ public class Program
         app.UseHttpsRedirection();
         app.UseCors("FrontendCors");
         app.UseAuthentication();
+        app.UseMiddleware<RequestTimingMiddleware>();
         app.UseRateLimiter();
         app.UseAuthorization();
         app.UseMiddleware<CatalogMutationAuthorizationMiddleware>();
