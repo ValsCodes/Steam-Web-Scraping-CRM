@@ -106,6 +106,33 @@ public static class ItemGroupsEndpoints
             return Results.Created($"/api/item-groups/{entity.Id}", dto);
         });
 
+        group.MapPut("/{id:long}", async (
+            long id, ItemGroupCreateDto input, ApplicationDbContext db, CancellationToken ct) =>
+        {
+            var name = input.Name?.Trim();
+            if (string.IsNullOrEmpty(name) || name.Length > ItemGroup.NameMaxLength)
+            {
+                return Results.BadRequest(new { message = "Enter a valid group name." });
+            }
+
+            var current = await db.ItemGroups.SingleOrDefaultAsync(
+                x => x.Id == id && x.UserId == null && x.GameId == input.GameId, ct);
+            if (current is null)
+            {
+                return Results.NotFound();
+            }
+
+            if (await db.ItemGroups.AnyAsync(
+                x => x.Id != id && x.UserId == null && x.GameId == current.GameId && x.Name == name, ct))
+            {
+                return Results.Conflict(new { message = "This group name is already in use." });
+            }
+
+            current.Name = name;
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
+        }).RequireAuthorization(SecurityPolicies.AdminOnly);
+
         return app;
     }
 }

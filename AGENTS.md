@@ -98,6 +98,8 @@ This is the default workflow for UI changes. From SteamApp.Client run `npm.cmd c
 
 For explicitly requested local role validation, supply the designated development accounts through process-only environment variables `STEAMAPP_MEMBER_NAME`, `STEAMAPP_MEMBER_PASS`, `STEAMAPP_ADMIN_NAME` and `STEAMAPP_ADMIN_PASS` using masked input. Set `STEAMAPP_LIVE=1` for that process and run `npm.cmd run test:e2e -- live-roles.spec.ts --workers=1` in SteamApp.Client. The live tests allow local login and session presence writes. Keep traces, screenshots and video disabled for real account sessions. Check the login POST separately from the anonymous readiness GET, which normally returns 401.
 
+For explicitly requested local role validation on Windows, run `pwsh -NoProfile -File ./scripts/test-live-roles.ps1` from the repository root under the development account. The launcher loads the designated credentials from Windows DPAPI storage in LocalAppData for the test process. Use `-Setup` to provision or replace them through masked prompts.
+
 For a repeatable Manual Checks and Automatic Queue test with a real local API, run this explicit fixture from the repository root after installing client dependencies, Chromium and the trusted ASP.NET development certificate.
 
 ```powershell

@@ -5,6 +5,7 @@ public sealed class ManualCheckSetupDto
 {
     public string UserId { get; set; } = string.Empty;
     public Guid? ProductOrderRevision { get; set; }
+    public long? SavedCombinationId { get; set; }
     public long? PresetId { get; set; }
     public string PresetName { get; set; } = string.Empty;
     public long GameId { get; set; }

@@ -1,0 +1,103 @@
+<main [attr.aria-busy]="busy()">
+  <header>
+    <h1>Manual check presets</h1>
+    <label>Game
+      <select [ngModel]="gameId" (ngModelChange)="changeGame($event)" [disabled]="busy()">
+        @for (game of games; track game.id) { <option [ngValue]="game.id">{{ game.name }}</option> }
+      </select>
+    </label>
+    <button class="button button-small-primary" [disabled]="!gameId || busy()" (click)="edit()">Create preset</button>
+  </header>
+  <nav aria-label="Preset management">
+    @for (section of tabs; track section) {
+      <button [attr.aria-pressed]="section === tab" (click)="tab = section">{{ section }}</button>
+    }
+  </nav>
+  @if (error()) { <p role="alert">{{ error() }} <button class="subtle-action" (click)="reload()">Refresh</button></p> }
+  @if (busy()) { <p role="status">Loading…</p> }
+  <fieldset [disabled]="busy() || !gameId || !!error()">
+    @if (tab === 'Assignments') {
+      <div class="tools">
+        <label>Product List
+          <select [ngModel]="listId" (ngModelChange)="selectList($event)">
+            @for (list of gameLists; track list.id) { <option [ngValue]="list.id">{{ list.name }}</option> }
+          </select>
+        </label>
+        <button class="button button-small-primary" [disabled]="!listId" (click)="saveAssignments()">Save assignments</button>
+      </div>
+    } @else {
+      <div class="tools">
+        <input aria-label="Search presets" type="search" placeholder="Search presets or groups" [(ngModel)]="search" />
+        <select aria-label="Filter by group" [(ngModel)]="groupId">
+          <option [ngValue]="0">All groups</option>
+          @for (group of itemGroups; track group.id) { <option [ngValue]="group.id">{{ group.name }}</option> }
+        </select>
+        <select aria-label="Preset status" [(ngModel)]="status">
+          <option>All</option><option>Active</option><option>Inactive</option>
+        </select>
+      </div>
+    }
+    @if (tab === 'Groups') {
+      <div class="tools">
+        <input aria-label="New group name" placeholder="Group name" [(ngModel)]="groupName" />
+        @for (group of itemGroups; track group.id) {
+          <button class="subtle-action" (click)="renameGroup(group)">Rename {{ group.name }}</button>
+        }
+        <button class="subtle-action" [disabled]="!groupName.trim()" (click)="addGroup()">Create group</button>
+      </div>
+    }
+    <div class="scroll">
+      <table>
+        <thead><tr>
+          <th>Preset</th><th>Group</th>
+          @if (tab === 'Presets') {
+            <th>Top listings</th><th>Lists</th><th>Runs in 30 days</th><th>Last used</th><th>Actions</th>
+          } @else if (tab === 'Assignments') { <th>Assigned</th> }
+        </tr></thead>
+        <tbody>
+          @for (preset of tab === 'Assignments' ? presets : visible; track preset.id) {
+            <tr>
+              <th scope="row">{{ preset.name }} @if (preset.isActive === false) { <small>Inactive</small> }</th>
+              <td>
+                @if (tab === 'Groups') {
+                  <select [attr.aria-label]="'Group for ' + preset.name" [ngModel]="preset.itemGroupId"
+                    (ngModelChange)="move(preset, $event)">
+                    <option [ngValue]="null">Ungrouped</option>
+                    @for (group of itemGroups; track group.id) { <option [ngValue]="group.id">{{ group.name }}</option> }
+                  </select>
+                } @else { {{ preset.itemGroupName || 'Ungrouped' }} }
+              </td>
+              @if (tab === 'Assignments') {
+                <td><input type="checkbox" [attr.aria-label]="'Assign ' + preset.name" [checked]="assigned.has(preset.id)"
+                  (change)="$any($event.target).checked ? assigned.add(preset.id) : assigned.delete(preset.id)" /></td>
+              } @else if (tab === 'Presets') {
+                <td>{{ preset.listingLimit }}</td>
+                <td><details><summary>{{ preset.gameUrlIds.length }}</summary>
+                  @for (list of lists; track list.id) {
+                    @if (preset.gameUrlIds.includes(list.id)) { <div>{{ list.name }}</div> }
+                  }
+                </details></td>
+                <td>{{ usage.get(preset.id)?.runs ?? 0 }}</td>
+                <td>{{ (usage.get(preset.id)?.lastUsed | date:'mediumDate') || 'No recorded use' }}</td>
+                <td>
+                  <button type="button" class="table-actions-trigger" mat-icon-button [matMenuTriggerFor]="actions"
+                    [attr.aria-label]="'Open preset actions for ' + preset.name" [disabled]="busy()">
+                    <mat-icon>more_horiz</mat-icon>
+                  </button>
+                  <mat-menu #actions="matMenu" xPosition="before" panelClass="table-actions-menu">
+                    <button type="button" mat-menu-item (click)="edit(preset)">Edit</button>
+                    <button type="button" mat-menu-item (click)="duplicate(preset)">Duplicate</button>
+                    <button type="button" mat-menu-item (click)="toggle(preset)">{{ preset.isActive === false ? 'Activate' : 'Deactivate' }}</button>
+                    <button type="button" mat-menu-item class="table-actions-menu__danger" (click)="remove(preset)">Delete</button>
+                  </mat-menu>
+                </td>
+              }
+            </tr>
+          } @empty {
+            @if (!busy()) { <tr><td colspan="7">No matching shared presets.</td></tr> }
+          }
+        </tbody>
+      </table>
+    </div>
+  </fieldset>
+</main>

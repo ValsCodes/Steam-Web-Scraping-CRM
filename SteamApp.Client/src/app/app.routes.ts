@@ -276,6 +276,12 @@ export const routes: Routes = [
         },
       },
       {
+        path: 'admin/manual-presets',
+        loadComponent: () => import('./pages/admin/manual-presets/manual-presets-page').then(m => m.ManualPresetsPage),
+        title: 'Manual check presets',
+        data: { roles: ['Admin'], seo: { title: 'Manual check presets', canonicalPath: '/admin/manual-presets' } },
+      },
+      {
         path: 'admin/automation',
         loadComponent: () =>
           import('./pages/admin/automation/admin-automation-page').then((m) => m.AdminAutomationPage),

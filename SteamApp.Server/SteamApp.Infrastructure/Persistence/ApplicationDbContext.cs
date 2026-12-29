@@ -31,6 +31,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<ItemGroup> ItemGroups { get; set; }
     public DbSet<ProductTags> ProductTags { get; set; }
     public DbSet<AutomatedScrapeHistory> AutomatedScrapeHistories { get; set; }
+    public DbSet<ManualCheckListingPreference> ManualCheckListingPreferences { get; set; }
     public DbSet<ManualCheckCombination> ManualCheckCombinations { get; set; }
     public DbSet<ManualCheckPreset> ManualCheckPresets { get; set; }
     public DbSet<ManualCheckPresetGameUrl> ManualCheckPresetGameUrls { get; set; }
@@ -249,9 +250,21 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             entity.HasIndex(x => new { x.UserId, x.Status });
             entity.HasIndex(x => x.GameUrlId);
         });
+        modelBuilder.Entity<ManualCheckListingPreference>(entity =>
+        {
+            entity.ToTable("manual_check_listing_preference");
+            entity.HasKey(x => new { x.UserId, x.PresetId });
+            entity.Property(x => x.UserId).HasColumnName("user_id").HasMaxLength(450);
+            entity.Property(x => x.PresetId).HasColumnName("preset_id");
+            entity.Property(x => x.ListingLimit).HasColumnName("listing_limit");
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<ManualCheckPreset>().WithMany().HasForeignKey(x => x.PresetId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<ManualCheckCombination>(entity =>
         {
             entity.ToTable("manual_check_combination");
+            entity.Property(x => x.ListingLimit).HasColumnName("listing_limit");
             entity.Property(x => x.Id).HasColumnName("id");
             entity.Property(x => x.UserId).HasColumnName("user_id").HasMaxLength(450);
             entity.Property(x => x.GameId).HasColumnName("game_id");

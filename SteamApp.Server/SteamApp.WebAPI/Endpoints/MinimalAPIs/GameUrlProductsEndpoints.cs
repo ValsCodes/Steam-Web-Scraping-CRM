@@ -25,6 +25,7 @@ public static class GameUrlProductsEndpoints
             .RequireRateLimiting(SecurityPolicies.ApiRateLimit);
 
         group.MapPut("{gameUrlId:long}/order", MoveProductAsync)
+            .WithName("MovePersonalProduct")
             .RequireAuthorization(SecurityPolicies.UserSession);
 
         group.MapGet("/", async (HttpContext httpContext, ApplicationDbContext db, CancellationToken ct) =>

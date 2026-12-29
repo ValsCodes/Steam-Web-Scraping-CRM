@@ -234,7 +234,7 @@ steam-manual-check-setup-dialog {
     .manual-check-dialog__listing-limit { display: flex; flex-direction: column; gap: .65rem; border: 1px solid #e2e8f0; border-radius: .375rem; padding: .75rem; }
     .manual-check-dialog__listing-limit p { margin: .2rem 0 0; color: #64748b; }
     .manual-check-dialog__listing-limit-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; }
-    .manual-check-dialog__listing-limit-controls label { min-width: 9rem; }
+    .manual-check-dialog .manual-check-dialog__listing-limit-controls label { width: min(10rem, 100%); min-width: 0; }
     .manual-check-dialog__price-check { display: flex; flex-direction: column; gap: .65rem; border: 1px solid #e2e8f0; border-radius: .375rem; padding: .75rem; }
     .manual-check-dialog__price-check p { margin: .2rem 0 0; color: #64748b; }
     .manual-check-dialog__price-check-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; }

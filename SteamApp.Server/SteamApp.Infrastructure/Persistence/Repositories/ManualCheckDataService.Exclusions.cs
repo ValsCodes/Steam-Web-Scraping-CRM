@@ -55,6 +55,7 @@ public sealed partial class ManualCheckDataService
                 .Select(x => (long?)x.AutomaticQueueRunId).SingleOrDefaultAsync(cancellationToken);
             var scopeId = queueId ?? runId;
             var snapshot = DeserializeSetup(run.SetupJson);
+            setup.ListingLimit = snapshot.ListingLimit;
             var preference = await db.ProductListOrders.AsNoTracking()
                 .Where(x => x.UserId == run.UserId && x.GameUrlId == run.GameUrlId)
                 .Select(x => new { x.Revision, Order = x.Revision == snapshot.ProductOrderRevision ? null : x.ProductIdsJson })

@@ -33,6 +33,7 @@ export interface ManualCheckPriceRange {
 }
 
 export interface ManualCheckPresetWrite {
+  isActive?: boolean;
   gameId: number;
   gameUrlIds: number[];
   itemGroupId: number | null;
@@ -45,6 +46,7 @@ export interface ManualCheckPresetWrite {
 }
 
 export interface ManualCheckPreset extends ManualCheckPresetWrite {
+  preferredListingLimit?: number | null;
   id: number;
   gameName: string | null;
   itemGroupName: string | null;
@@ -64,6 +66,8 @@ export interface ManualCheckPresetCombinationTermWrite {
 }
 
 export interface ManualCheckCombination {
+  id?: number;
+  listingLimit?: number | null;
   gameId: number;
   name: string;
   terms: ManualCheckPresetCombinationTermWrite[];
@@ -86,6 +90,8 @@ export interface ManualCheckPresetCombination extends Omit<ManualCheckPresetComb
 }
 
 export interface ManualCheckRunRequest {
+  savedCombinationId?: number;
+  listingLimit?: number;
   checkExcludedOnce?: boolean;
   favoritesOnly?: boolean;
   gameUrlId: number;

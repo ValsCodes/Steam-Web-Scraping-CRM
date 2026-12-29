@@ -49,6 +49,9 @@ public interface IManualCheckDataService
         bool bypassCache,
         IReadOnlyList<long>? productIds,
         CancellationToken cancellationToken);
+    Task<ManualCheckRunSummaryDto> CreateManualRunFromSetupAsync(
+        ManualCheckSetupDto setup,
+        CancellationToken cancellationToken);
     Task<ManualCheckRunSummaryDto> CreateRunFromSetupAsync(
         ManualCheckSetupDto setup,
         CancellationToken cancellationToken);

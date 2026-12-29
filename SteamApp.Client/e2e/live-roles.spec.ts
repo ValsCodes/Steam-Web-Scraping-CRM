@@ -10,6 +10,7 @@ const api = 'https://localhost:7443';
 
 for (const role of ['MEMBER', 'ADMIN']) {
   test(`local API sign-in, permissions and logout for ${role}`, async ({ page, baseURL }) => {
+    test.setTimeout(180_000);
     const username = process.env[`STEAMAPP_${role}_NAME`];
     const password = process.env[`STEAMAPP_${role}_PASS`];
     if (!username || !password || baseURL !== 'https://localhost:4300') {
@@ -48,13 +49,31 @@ for (const role of ['MEMBER', 'ADMIN']) {
     const profile = responseFor('/api/auth/profile');
     await page.getByRole('link', { name: 'Profile', exact: true }).click();
     expect((await profile).status()).toBe(200);
+    await page.getByRole('button', { name: 'Privacy', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Privacy and personal data' })).toBeVisible();
 
     await page.getByRole('link', { name: 'Product Scanner', exact: true }).first().click();
     const game = page.getByRole('combobox', { name: 'Game', exact: true });
     await expect(game.locator('option').nth(1)).toBeAttached();
     await game.selectOption({ index: 1 });
-    await expect(page.getByRole('combobox', { name: 'Product List' })).toBeVisible();
+    const list = page.getByRole('combobox', { name: 'Product List' });
+    await expect(list).toBeVisible();
+    await expect(list.locator('option').nth(1)).toBeAttached();
+    await list.selectOption({ index: 1 });
+    await page.getByRole('button', { name: 'Load products', exact: true }).click();
+    const card = page.locator('.product-face').first();
+    await expect(card).toBeVisible({ timeout: 30_000 });
+    await expect(card.locator('.product-title')).toHaveCSS('font-weight', '500');
+    await expect(card.locator('.product-title')).toHaveCSS('text-shadow', 'none');
+    await expect(card).toHaveCSS('transform', 'none');
+    const run = page.getByRole('button', { name: /^Run check \(/ });
+    if (await run.isEnabled()) {
+      await run.click();
+      const dialog = page.getByRole('dialog', { name: 'Run check' });
+      await expect(dialog.getByRole('button', { name: 'Top 10', exact: true })).toBeVisible();
+      await expect(dialog.getByText('Refresh Steam data', { exact: true })).toHaveCount(admin ? 1 : 0);
+      await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    }
 
     if (admin) {
       const definitions = responseFor('/api/automatic-check-queues');
@@ -67,11 +86,42 @@ for (const role of ['MEMBER', 'ADMIN']) {
       await page.getByRole('menuitem', { name: 'Automation' }).click();
       expect((await statistics).status()).toBe(200);
       await expect(page.getByText('Usage statistics', { exact: true })).toBeVisible();
+      await menu.hover();
+      await page.getByRole('menuitem', { name: 'Manual presets' }).click();
+      await expect(page.getByRole('heading', { name: 'Manual check presets' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Create preset' })).toBeEnabled();
+      await expect(page.locator('steam-manual-presets-page [role="alert"]')).toHaveCount(0);
     } else {
+      await page.goto('/admin/manual-presets');
+      await expect(page).toHaveURL(/\/home$/);
       await page.goto('/automatic-queue');
       await expect(page).toHaveURL(/\/home$/);
     }
 
+    // Use only read-only surfaces here. Edit forms and callbacks use isolated fixtures.
+    const paths = ['/home', '/about', '/faq', '/external-link-disclosure', '/profile', '/feedback/send', '/manual-checks'];
+    if (admin) {
+      paths.push('/automatic-queue', '/admin/users', '/admin/manual-presets', '/admin/automation',
+        '/admin/requests', '/games', '/game-urls', '/products', '/tags');
+    }
+    for (const path of paths) {
+      await page.goto(path);
+      await expect(page.locator('main.app-shell__content > router-outlet + *')).toBeAttached();
+      expect(new URL(page.url()).pathname).toBe(path);
+      const toggle = page.getByRole('button', { name: 'Dark theme' });
+      for (const theme of ['light', 'dark']) {
+        if (await toggle.getAttribute('aria-pressed') !== String(theme === 'dark')) await toggle.click();
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        for (const width of [1280, 390]) {
+          await page.setViewportSize({ width, height: 850 });
+          await expect(page.locator('.site-header')).toBeVisible();
+          await expect(page.locator('.site-footer')).toBeVisible();
+          const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+          expect.soft(overflow, path + ' ' + theme + ' ' + width).toBeLessThanOrEqual(1);
+        }
+      }
+      await page.setViewportSize({ width: 1280, height: 850 });
+    }
     await page.getByRole('link', { name: 'Logout' }).click();
     await expect(page.getByRole('link', { name: 'Login', exact: true })).toBeVisible();
   });

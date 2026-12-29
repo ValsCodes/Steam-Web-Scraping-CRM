@@ -5,6 +5,8 @@ namespace SteamApp.Domain.Entities;
 
 public sealed class ManualCheckPreset
 {
+    public bool IsActive { get; set; } = true;
+
     public const int NameMaxLength = 100;
     public const int DefaultListingLimit = 10;
 

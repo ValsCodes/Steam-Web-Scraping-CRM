@@ -22,6 +22,10 @@ export class ItemGroupService {
       .pipe(catchError(handleError));
   }
 
+  rename(id: number, input: CreateItemGroup): Observable<void> {
+    return this.http.put<void>(this.baseUrl + '/' + id, input).pipe(catchError(handleError));
+  }
+
   create(input: CreateItemGroup): Observable<ItemGroup> {
     return this.http
       .post<ItemGroup>(this.baseUrl, input)

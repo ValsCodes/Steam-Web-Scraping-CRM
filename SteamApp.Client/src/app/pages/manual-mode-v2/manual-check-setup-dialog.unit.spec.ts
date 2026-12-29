@@ -147,10 +147,40 @@ describe('ManualCheckSetupDialogComponent', () => {
     expect(dialogRef.close).toHaveBeenCalledWith(jasmine.objectContaining({ presetId: 2, mode: 'run' }));
   });
 
+  it('gives admins the assigned check flow with cache refresh as the only extra option', () => {
+    component.data.runSelection = [5, 2];
+    fixture.destroy();
+    service.getPresets.and.returnValue(of([presets[0], { ...presets[1], scope: 'personal' as const }]));
+    fixture = TestBed.createComponent(ManualCheckSetupDialogComponent);
+    fixture.detectChanges();
+    const setup = fixture.componentInstance;
+    expect(setup.presets.map(preset => preset.id)).toEqual([1]);
+    expect(fixture.nativeElement.textContent).not.toContain('Use another preset');
+    fixture.nativeElement.querySelector('input[name="manualCheckBypassCache"]').click();
+    setup.memberLimitDraft = 37;
+    setup.startOrSave();
+    expect(dialogRef.close).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+      presetId: 1, bypassCache: true, listingLimit: 37, productIds: [5, 2],
+    }));
+  });
+
+  it('blocks an admin check when the selected preset loses its list assignment', () => {
+    component.data.runSelection = [5];
+    fixture.destroy();
+    fixture = TestBed.createComponent(ManualCheckSetupDialogComponent);
+    fixture.detectChanges();
+    const setup = fixture.componentInstance;
+    service.getPresets.and.returnValue(of([{ ...presets[1], gameUrlIds: [9] }]));
+    setup.startOrSave();
+    expect(setup.userValidation).toContain('unavailable');
+    expect(dialogRef.close).not.toHaveBeenCalled();
+  });
+
   it('starts a single existing preset once without exposing the admin setup', () => {
     openAsUser();
     const content = fixture.nativeElement.textContent;
     expect(content).toContain('Listings to check');
+    expect(fixture.nativeElement.querySelector('input[name="memberListingLimit"]')).toBeTruthy();
     expect(content).toContain('Single check');
     expect(content).toContain('Combined check');
     const modes = fixture.nativeElement.querySelectorAll('input[name="checkType"]');
@@ -175,10 +205,11 @@ describe('ManualCheckSetupDialogComponent', () => {
       openAsUser();
       component.addCombinationRow();
       component.setMatch(operator);
+      component.memberLimitDraft = 37;
       component.startOrSave();
       expect(dialogRef.close).toHaveBeenCalledOnceWith(jasmine.objectContaining({
-        mode: 'run', presetId: null, presetCombination: jasmine.objectContaining({
-          terms: [{ presetId: 2, operator: null }, { presetId: 1, operator }],
+        mode: 'run', presetId: null, listingLimit: 37, presetCombination: jasmine.objectContaining({
+          listingLimit: 37, terms: [{ presetId: 2, operator: null }, { presetId: 1, operator }],
         }),
       }));
     });
@@ -253,6 +284,7 @@ describe('ManualCheckSetupDialogComponent', () => {
   });
 
   it('blocks empty favorite checks and submits the mode independently of temporary selection', () => {
+    openAsUser();
     component.data.runSelection = null;
     component.products = [
       { productId: 1, isActive: true, isFavorite: false },
@@ -286,7 +318,7 @@ describe('ManualCheckSetupDialogComponent', () => {
     expect(dialogRef.close).toHaveBeenCalledWith(jasmine.objectContaining({ presetId: 2, privateTemplate: null }));
   });
 
-  it('offers Top X outside collapsed details and applies it once without saving the preset', async () => {
+  it('offers Top X outside collapsed details and stores a personal override without changing the preset', async () => {
     const section = fixture.nativeElement.querySelector('.manual-check-dialog__listing-limit') as HTMLElement;
     expect(section.closest('details')).toBeNull();
     expect(fixture.nativeElement.querySelectorAll('.manual-check-dialog__listing-limit').length).toBe(1);
@@ -306,8 +338,8 @@ describe('ManualCheckSetupDialogComponent', () => {
     expect(component.selectedPreset?.listingLimit).toBe(10);
     expect(service.updatePreset).not.toHaveBeenCalled();
     expect(service.createPreset).not.toHaveBeenCalled();
-    expect(dialogRef.close).toHaveBeenCalledWith(jasmine.objectContaining({ presetId: null,
-      privateTemplate: jasmine.objectContaining({ listingLimit: 37 }) }));
+    expect(dialogRef.close).toHaveBeenCalledWith(jasmine.objectContaining({ presetId: 2,
+      privateTemplate: null, listingLimit: 37 }));
   });
 
   it('does not select an unassigned preset automatically when the requested preset is unavailable', () => {
@@ -498,6 +530,13 @@ describe('ManualCheckSetupDialogComponent', () => {
     expect(component.isCooldownValid).toBeFalse();
   });
 
+  it('can start a one-off check without requiring the admin to name a preset', () => {
+    component.newPreset();
+    component.criteria[0].valueContains = 'Mean Green';
+    expect(component.isDraftValid).toBeTrue();
+    expect(component.name).toBe('One-off check');
+  });
+
   it('defaults new presets to the current URL and saves additional URL assignments', () => {
     component.newPreset();
     expect([...component.selectedPresetGameUrlIds]).toEqual([7]);
@@ -514,7 +553,12 @@ describe('ManualCheckSetupDialogComponent', () => {
     }));
   });
 
-  it('collapses URL assignments by default and summarizes only selected URLs', () => {
+  it('keeps shared management in the admin editor', () => {
+    expect(fixture.nativeElement.querySelector('.manual-check-dialog__assignments')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.manual-check-dialog__manage-actions')).toBeNull();
+    component.data.managePresets = true;
+    fixture.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
     const assignments = fixture.nativeElement.querySelector(
       '.manual-check-dialog__assignments',
     ) as HTMLDetailsElement;
@@ -653,7 +697,7 @@ describe('ManualCheckSetupDialogComponent', () => {
     expect(component.successMessage).toContain('cloned');
   });
 
-  it('runs edits to a global preset as a one-off draft', () => {
+  it('keeps the global preset identity when overriding the listing count', () => {
     component.presets = component.presets.map((item) => item.id === 2
       ? { ...item, scope: 'global', canEdit: false, canClone: true } : item);
     component.selectPreset(2);
@@ -664,12 +708,13 @@ describe('ManualCheckSetupDialogComponent', () => {
     expect(service.createPreset).not.toHaveBeenCalled();
     expect(service.updatePreset).not.toHaveBeenCalled();
     expect(dialogRef.close).toHaveBeenCalledWith(jasmine.objectContaining({
-      mode: 'run', presetId: null, sourcePresetId: 2,
-      privateTemplate: jasmine.objectContaining({ listingLimit: 20 }),
+      mode: 'run', presetId: 2, sourcePresetId: 2,
+      privateTemplate: null, listingLimit: 20,
     }));
   });
 
   it('lets an unchanged global preset be saved personally with the current URL', () => {
+    component.data.managePresets = true;
     selectGlobalPreset();
     service.createPreset.and.returnValue(of({ ...presets[1], id: 3, gameUrlIds: [7, 8], canEdit: true }));
     fixture.detectChanges();
@@ -702,6 +747,7 @@ describe('ManualCheckSetupDialogComponent', () => {
   });
 
   it('lets admins save global URL assignments and delete using the admin endpoints', () => {
+    component.data.managePresets = true;
     selectGlobalPreset();
     currentUser.next({ id: 'admin', displayName: 'Admin', firstName: null, lastName: null,
       userName: null, email: null, phone: null, clientId: null, scope: 'user', roles: ['Admin'], isAdmin: true });

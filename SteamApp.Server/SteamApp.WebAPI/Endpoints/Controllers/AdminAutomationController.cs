@@ -82,6 +82,49 @@ public sealed class AdminAutomationController(
     public async Task<IActionResult> GetUsage(CancellationToken cancellationToken) =>
         Ok(await automationAccessService.GetAllUsageAsync(cancellationToken));
 
+    [HttpGet("manual-check-presets/usage/{gameId:long}")]
+    public async Task<IActionResult> PresetUsage(
+        long gameId, [FromServices] ApplicationDbContext db, CancellationToken cancellationToken)
+    {
+        var cutoff = DateTime.UtcNow.AddDays(-30);
+        var usage = await db.ManualCheckPresets.AsNoTracking()
+            .Where(x => x.GameId == gameId && x.UserId == null)
+            .Select(x => x.Id)
+            .ToDictionaryAsync(id => id, _ => (Count: 0, Last: (DateTime?)null), cancellationToken);
+
+        var runs = db.ManualCheckRuns.AsNoTracking()
+            .Where(x => x.GameId == gameId && x.StartedAtUtc.HasValue && x.AutomaticQueueRunBlock == null)
+            .Select(x => new
+            {
+                x.ManualCheckPresetId,
+                Started = x.StartedAtUtc!.Value,
+                Terms = x.ManualCheckPresetId == null ? x.SetupJson : null
+            });
+
+        await foreach (var run in runs.AsAsyncEnumerable().WithCancellation(cancellationToken))
+        {
+            var ids = run.ManualCheckPresetId is long single
+                ? new[] { single }
+                : Newtonsoft.Json.JsonConvert.DeserializeObject<ManualCheckSetupDto>(run.Terms!)?
+                    .PresetCombination?.Terms.Select(term => term.PresetId).Distinct().ToArray() ?? [];
+            foreach (var id in ids)
+            {
+                if (usage.TryGetValue(id, out var current))
+                {
+                    var last = current.Last is null || run.Started > current.Last ? run.Started : current.Last;
+                    usage[id] = (current.Count + (run.Started >= cutoff ? 1 : 0), last);
+                }
+            }
+        }
+
+        return Ok(usage.Select(entry => new
+        {
+            PresetId = entry.Key,
+            Runs = entry.Value.Count,
+            LastUsed = entry.Value.Last
+        }).ToArray());
+    }
+
     [HttpPost("manual-check-presets")]
     public async Task<IActionResult> CreateGlobalPreset(
         [FromBody] ManualCheckPresetWriteDto input,

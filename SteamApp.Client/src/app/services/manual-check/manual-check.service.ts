@@ -103,6 +103,12 @@ export class ManualCheckService {
       .pipe(catchError(handleError));
   }
 
+  getPresetUsage(gameId: number): Observable<{ presetId: number; runs: number; lastUsed: string | null }[]> {
+    return this.http.get<{ presetId: number; runs: number; lastUsed: string | null }[]>(
+      g.localHost + 'api/admin/manual-check-presets/usage/' + gameId,
+    ).pipe(catchError(handleError));
+  }
+
   createGlobalPreset(input: ManualCheckPresetWrite): Observable<ManualCheckPreset> {
     return this.http.post<ManualCheckPreset>(g.localHost + 'api/admin/manual-check-presets', input)
       .pipe(catchError(handleError));

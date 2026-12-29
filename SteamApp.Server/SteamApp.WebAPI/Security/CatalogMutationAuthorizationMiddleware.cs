@@ -50,6 +50,12 @@ public sealed class CatalogMutationAuthorizationMiddleware(RequestDelegate next)
             return false;
         }
 
+        if (HttpMethods.IsPut(request.Method) &&
+            request.HttpContext.GetEndpoint()?.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == "MovePersonalProduct")
+        {
+            return false;
+        }
+
         return _catalogPrefixes.Any(prefix => request.Path.StartsWithSegments(prefix, StringComparison.OrdinalIgnoreCase));
     }
 }

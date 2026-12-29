@@ -119,6 +119,36 @@ test('favorite scope follows the grid and clears hidden selections', async ({ pa
   await expect(run).toBeVisible();
 });
 
+test('admin can deactivate a shared preset without losing assignments', async ({ page }) => {
+  await mockSteamApi(page, ['Admin']);
+  await signIn(page);
+  const preset = {
+    id: 8, gameId: 1, gameUrlIds: [10], scope: 'global', name: 'Assigned', canRun: true, isActive: true,
+    itemGroupId: 3, itemGroupName: 'Specials', listingLimit: 10, criteria: [],
+  };
+  await page.route('**/api/item-groups/game/1', route => fulfillJson(route, [{ id: 3, name: 'Specials', gameId: 1 }]));
+  await page.route('**/api/manual-checks/presets?*', route => fulfillJson(route, [preset]));
+  await page.route('**/api/admin/manual-check-presets/usage/1', route =>
+    fulfillJson(route, [{ presetId: 8, runs: 15, lastUsed: null }]));
+  await page.route('**/api/admin/manual-check-presets/8', route => {
+    const input = route.request().postDataJSON();
+    expect(input.gameUrlIds).toEqual([10]);
+    expect(input.isActive).toBe(false);
+    preset.isActive = input.isActive;
+    return fulfillJson(route, preset);
+  });
+  await page.goto('/admin/manual-presets');
+  await expect(page.getByRole('cell', { name: '15', exact: true })).toBeVisible();
+  const actions = page.getByRole('button', { name: 'Open preset actions for Assigned' });
+  await actions.press('Enter');
+  await page.getByRole('menuitem', { name: 'Deactivate' }).click();
+  await actions.click();
+  await expect(page.getByRole('menuitem', { name: 'Activate', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Assignments', exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: 'Assign Assigned' })).toBeChecked();
+});
+
 test('large catalog keeps the full run scope while rendering a limited set of cards', async ({ page }) => {
   await mockSteamApi(page);
   await signIn(page);
@@ -154,13 +184,47 @@ test('large catalog keeps the full run scope while rendering a limited set of ca
   expect(requests).toBe(1);
   expect(metrics.cursor).toBe('auto');
   expect(metrics.nodes).toBeLessThan(2500);
+  const title = page.locator('.product-title').first();
+  const theme = page.getByRole('button', { name: 'Dark theme' });
+  for (const dark of [false, true]) {
+    if ((await theme.getAttribute('aria-pressed')) !== String(dark)) await theme.click();
+    await expect(title).toHaveCSS('font-weight', '500');
+    await expect(title).toHaveCSS('text-shadow', 'none');
+    await expect(title).toHaveCSS('filter', 'none');
+    await expect(page.locator('.product-face').first()).toHaveCSS('transform', 'none');
+  }
+  const pageSize = page.getByRole('combobox', { name: 'Products per page' });
+  await pageSize.selectOption({ label: '50' });
+  await expect(page.getByText('50. Catalog item 49', { exact: true })).toBeVisible();
+  await pageSize.selectOption({ label: '100' });
+  await expect(page.getByText('100. Catalog item 99', { exact: true })).toBeVisible();
+  await pageSize.selectOption({ label: 'All' });
+  await expect(page.getByText('1000. Catalog item 999', { exact: true })).toBeAttached();
+  await pageSize.selectOption({ label: '25' });
   const nextPage = page.getByRole('button', { name: 'Next page' });
   await expect(nextPage).toHaveCount(2);
   await nextPage.last().click();
   await expect(page.getByText('26. Catalog item 25', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Select this page' }).click();
+  const actions = page.getByRole('group', { name: 'Product actions', exact: true });
+  const allMatches = actions.getByRole('checkbox', { name: 'Select all matches' });
+  const selectPage = actions.getByRole('button', { name: 'Select this page' });
+  const favorites = actions.getByRole('button', { name: /My favorites/ });
+  await expect(allMatches).toBeVisible();
+  expect((await selectPage.boundingBox())!.y).toBeCloseTo((await favorites.boundingBox())!.y, 0);
+  await selectPage.click();
+  await expect(allMatches).toHaveJSProperty('indeterminate', true);
+  await allMatches.check();
+  await expect(actions.getByRole('button', { name: 'Run selected (1000)' })).toBeVisible();
+  await allMatches.uncheck();
+  await selectPage.click();
   await expect(page.getByRole('button', { name: 'Run selected (25)' })).toBeVisible();
   await page.getByRole('button', { name: 'Clear selection' }).click();
+  const pagination = page.getByTestId('product-pagination');
+  const header = page.locator('section').filter({ has: pagination }).last();
+  const pagerBox = await pagination.boundingBox();
+  const headerBox = await header.boundingBox();
+  expect(Math.abs(headerBox!.x + headerBox!.width - pagerBox!.x - pagerBox!.width)).toBeLessThan(30);
+
   const moves: number[] = [];
   await page.route('**/api/game-url-products/10/order', async route => {
     if (route.request().method() === 'OPTIONS') return route.fallback();
@@ -185,8 +249,10 @@ test('large catalog keeps the full run scope while rendering a limited set of ca
   const first = page.locator('[data-card-index="0"]');
   await first.hover({ position: { x: 14, y: 16 } });
   await expect(first).toHaveClass(/drop-position/);
-  await expect(first.getByText('1. Catalog item 25', { exact: true })).toBeVisible();
-  await expect(page.locator('.moving-product')).toContainText('Position 1');
+  await expect(first.getByText('1. Catalog item 25', { exact: true })).toBeHidden();
+  await expect(page.locator('.moving-product')).toContainText('Catalog item 25');
+  await expect(page.locator('.moving-product')).toContainText('My Inventory');
+  await expect(page.getByRole('status').filter({ hasText: 'Position 1' })).toBeAttached();
   expect(moves).toEqual([]);
   await page.mouse.up();
   await expect(page.getByText('1. Catalog item 25', { exact: true })).toBeVisible();
@@ -212,51 +278,67 @@ test('large catalog keeps the full run scope while rendering a limited set of ca
   await expect(page.getByRole('button', { name: 'Run check (100)' })).toBeVisible();
 });
 
-test('member starts a check with an assigned preset when saved combinations fail', async ({ page, expectApiError }) => {
-  await mockSteamApi(page);
-  await page.route('**/api/automation-usage/me', route => fulfillJson(route, {
-    unlimited: false, remainingSeconds: 300, presenceActive: true,
-  }));
-  await signIn(page);
+for (const admin of [false, true]) {
+  test(`${admin ? 'admin' : 'member'} starts a check with an assigned preset when saved combinations fail`, async ({ page, expectApiError }) => {
+    await mockSteamApi(page, admin ? ['User', 'Admin'] : ['User']);
+    await page.route('**/api/automation-usage/me', route => fulfillJson(route, {
+      unlimited: false, remainingSeconds: 300, presenceActive: true,
+    }));
+    await signIn(page);
 
-  await page.getByRole('link', { name: 'Product Scanner', exact: true }).first().click();
-  const game = page.getByRole('combobox', { name: 'Game', exact: true });
-  await game.selectOption({ label: 'Alpha Game' });
-  await page.getByRole('combobox', { name: 'Product List' }).selectOption({ label: 'Manual products' });
+    await page.getByRole('link', { name: 'Product Scanner', exact: true }).first().click();
+    const game = page.getByRole('combobox', { name: 'Game', exact: true });
+    await game.selectOption({ label: 'Alpha Game' });
+    await page.getByRole('combobox', { name: 'Product List' }).selectOption({ label: 'Manual products' });
 
-  await page.route('**/api/game-url-products/10', route => fulfillJson(route, [
-    { gameUrlId: 10, productId: 1, productName: 'Alpha', isActive: true, isFavorite: true },
-    { gameUrlId: 10, productId: 2, productName: 'Beta', isActive: true, isFavorite: false },
-    { gameUrlId: 10, productId: 3, productName: 'Gamma', isActive: true, isFavorite: true },
-  ]));
-  await page.getByRole('button', { name: 'Load products', exact: true }).click();
-  const run = page.getByRole('button', { name: 'Run check (3)', exact: true });
-  expectApiError('GET', '/api/manual-checks/combinations', 500);
-  await page.route('**/api/manual-checks/combinations?*', route => {
-    if (route.request().method() === 'OPTIONS') return route.fallback();
-    return fulfillJson(route, {}, 500);
-  });
-  await page.route('**/api/manual-checks/presets?*', route => fulfillJson(route, [{
-    id: 8, gameId: 1, gameUrlIds: [10], scope: 'global', name: 'Assigned', canRun: true,
-    criteria: [], listingLimit: 20, canEdit: false, canClone: false,
-  }]));
-  await page.route('**/api/manual-checks/runs/77', route => fulfillJson(route, {
-    id: 77, status: 'Running', results: { errors: [], productTraces: [] },
-  }));
-  await page.route('**/api/manual-checks/runs', route => {
-    if (route.request().method() === 'OPTIONS') return route.fallback();
-    return fulfillJson(route, { runId: 77 });
-  });
-  await expect(run).toBeEnabled();
-  await run.click();
-  const dialog = page.getByRole('dialog', { name: 'Run check' });
-  await expect(page.getByRole('dialog')).toHaveCount(1);
-  await expect(dialog.getByRole('combobox', { name: 'Preset 1' })).toHaveValue(/8/);
-  const started = page.waitForRequest(request =>
-    request.method() === 'POST' && request.url().endsWith('/manual-checks/runs'));
+    await page.route('**/api/game-url-products/10', route => fulfillJson(route, [
+      { gameUrlId: 10, productId: 1, productName: 'Alpha', isActive: true, isFavorite: true },
+      { gameUrlId: 10, productId: 2, productName: 'Beta', isActive: true, isFavorite: false },
+      { gameUrlId: 10, productId: 3, productName: 'Gamma', isActive: true, isFavorite: true },
+    ]));
+    await page.getByRole('button', { name: 'Load products', exact: true }).click();
+    const run = page.getByRole('button', { name: 'Run check (3)', exact: true });
+    expectApiError('GET', '/api/manual-checks/combinations', 500);
+    await page.route('**/api/manual-checks/combinations?*', route => {
+      if (route.request().method() === 'OPTIONS') return route.fallback();
+      return fulfillJson(route, {}, 500);
+    });
+    await page.route('**/api/manual-checks/presets?*', route => fulfillJson(route, [{
+      id: 8, gameId: 1, gameUrlIds: [10], scope: 'global', name: 'Assigned', canRun: true, itemGroupId: 3, itemGroupName: 'Specials',
+      criteria: [], listingLimit: 20, canEdit: false, canClone: false,
+    }]));
+    await page.route('**/api/manual-checks/runs/77', route => fulfillJson(route, {
+      id: 77, status: 'Running', results: { errors: [], productTraces: [] },
+    }));
+    await page.route('**/api/manual-checks/runs', route => {
+      if (route.request().method() === 'OPTIONS') return route.fallback();
+      return fulfillJson(route, { runId: 77 });
+    });
+    await expect(run).toBeEnabled();
+    await run.click();
+    const dialog = page.getByRole('dialog', { name: 'Run check' });
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await expect(dialog.getByRole('combobox', { name: 'Preset 1' })).toHaveValue(/8/);
+    await expect(dialog.locator('optgroup[label="Specials"]')).toHaveCount(1);
+    await expect(dialog.locator('details.manual-check-dialog__details, [name=manualCheckPreset]')).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: /Use another preset|Use different preset/ })).toHaveCount(0);
+    const refresh = dialog.getByRole('checkbox', { name: 'Refresh Steam data' });
+    if (admin) {
+      await refresh.check();
+    } else {
+      await expect(refresh).toHaveCount(0);
+    }
+    await dialog.getByRole('button', { name: 'Top 20', exact: true }).click();
+    const limit = dialog.getByRole('spinbutton', { name: /Listings to check per product/ });
+    await expect(limit).toHaveValue('20');
+    expect((await limit.boundingBox())!.width).toBeLessThanOrEqual(170);
+    await limit.fill('30');
+    const started = page.waitForRequest(request =>
+      request.method() === 'POST' && request.url().endsWith('/manual-checks/runs'));
 
-  await dialog.getByRole('button', { name: 'Start check' }).click();
-  expect((await started).postDataJSON()).toMatchObject({
-    gameUrlId: 10, presetId: 8, productIds: [1, 2, 3], bypassCache: false,
+    await dialog.getByRole('button', { name: 'Start check' }).click();
+    expect((await started).postDataJSON()).toMatchObject({
+      gameUrlId: 10, presetId: 8, listingLimit: 30, productIds: [1, 2, 3], bypassCache: admin,
+    });
   });
-});
+}

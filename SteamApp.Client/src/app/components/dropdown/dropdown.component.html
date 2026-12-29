@@ -1,7 +1,7 @@
 <div class="relative group">
   <button
     type="button"
-    class="inline-flex items-center px-3 py-2 rounded hover:bg-[#171d25]"
+    class="inline-flex items-center px-3 py-2 rounded hover:bg-indigo-700 hover:text-white focus-visible:bg-indigo-700 focus-visible:text-white"
     aria-haspopup="true"
   >
     {{ label }}
@@ -13,9 +13,9 @@
   </button>
 
 <div
-  class="absolute left-0 top-full w-48 bg-[#7c7a85] border rounded shadow-md z-20
+  class="absolute left-0 top-full w-48 bg-white text-slate-800 border rounded shadow-md z-20
          opacity-0 invisible
-         group-hover:opacity-100 group-hover:visible
+         group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible
          transition-opacity duration-150"
   role="menu"
 >
@@ -23,7 +23,7 @@
       <a
         [routerLink]="l.route"
         routerLinkActive="active"
-        class="block px-4 py-2 hover:bg-gray-100 hover:text-[#171d25] whitespace-nowrap"
+        class="block px-4 py-2 hover:bg-slate-100 focus-visible:bg-slate-100 whitespace-nowrap"
         role="menuitem"
       >
         {{ l.label }}

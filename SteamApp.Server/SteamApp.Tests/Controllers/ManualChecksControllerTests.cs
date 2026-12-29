@@ -414,7 +414,6 @@ public sealed class ManualChecksControllerTests
     [TestCase(nameof(ManualChecksController.UpdatePreset))]
     [TestCase(nameof(ManualChecksController.DeletePreset))]
     [TestCase(nameof(ManualChecksController.ClonePreset))]
-    [TestCase(nameof(ManualChecksController.UpdateListingLimit))]
     public void ManualCheckConfiguration_RequiresAdminPolicy(string action)
     {
         var policies = typeof(ManualChecksController).GetMethod(action)!

@@ -175,11 +175,44 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   favoriteCount = 0;
   private gridRevision = 0;
   private readonly cancelGridLoad = new Subject<void>();
-  readonly pageSize = 25;
+  readonly pageSizes = [25, 50, 100, 'All'] as const;
+  private get pageSizeKey(): string | null {
+    const id = this.auth.getCurrentUser()?.id;
+    return id ? `manual-mode-v2.page-size.${id}` : null;
+  }
+
+  private readPageSize(): number | 'All' {
+    try {
+      const key = this.pageSizeKey;
+      const saved = key && localStorage.getItem(key);
+      return this.pageSizes.find(size => String(size) === saved) ?? 25;
+    } catch {
+      return 25;
+    }
+  }
+
+  selectedPageSize = this.readPageSize();
+
+  get pageSize(): number {
+    return this.selectedPageSize === 'All' ? Math.max(1, this.productsFiltered.length) : this.selectedPageSize;
+  }
+
+  changePageSize(size: number | 'All'): void {
+    this.endDrag();
+    this.selectedPageSize = size;
+    this.pageStart = Math.floor(this.pageStart / this.pageSize) * this.pageSize;
+    try {
+      const key = this.pageSizeKey;
+      if (key) localStorage.setItem(key, String(size));
+    } catch {
+      // The grid remains usable when browser storage is disabled.
+    }
+  }
   readonly moving = signal(false);
   readonly draggedId = signal<number | null>(null);
   readonly edge = signal(0);
   readonly dropIndex = signal<number | null>(null);
+  readonly draggedProduct = signal<GameUrlProduct | null>(null);
   private edgeTimer?: ReturnType<typeof setInterval>;
   private dragOrigin = 0;
 
@@ -194,27 +227,85 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   private pointer: number | null = null;
   private pointerGrid: HTMLElement | null = null;
 
-  readonly dragPoint = signal({ x: 0, y: 0 });
-  readonly draggedProduct = signal<GameUrlProduct | null>(null);
+  private preview: HTMLElement | null = null;
+  private readonly reorderAnimations = new WeakMap<HTMLElement, Animation>();
+  private sourceIndex = -1;
+  private grabOffset = { x: 0, y: 0 };
+
+  private positionPreview(event: PointerEvent): void {
+    if (!this.preview) return;
+    this.preview.style.left = Math.round(event.clientX - this.grabOffset.x) + 'px';
+    this.preview.style.top = Math.round(event.clientY - this.grabOffset.y) + 'px';
+  }
+
+  private previewDrop(index: number | null): void {
+    const grid = this.pointerGrid;
+    if (!grid || this.dropIndex() === index) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.dropIndex.set(index);
+      return;
+    }
+
+    // Animate the contents while the grid slots stay still for hit testing.
+    const cards = grid.querySelectorAll<HTMLElement>('[data-card-index]:not(.drag-source) .product-face');
+    const before = Array.from(cards, card => ({ card, rect: card.getBoundingClientRect() }));
+    for (const { card } of before) {
+      this.reorderAnimations.get(card)?.cancel();
+    }
+    this.dropIndex.set(index);
+    this.cdr.detectChanges();
+    for (const { card, rect } of before) {
+      if (!grid.contains(card)) continue;
+      const target = card.getBoundingClientRect();
+      const dx = rect.left - target.left;
+      const dy = rect.top - target.top;
+      if (dx || dy) {
+        const motion = card.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }],
+          { duration: 170, easing: 'ease-out' });
+        this.reorderAnimations.set(card, motion);
+      }
+    }
+  }
 
   get previewPage(): GameUrlProduct[] {
     const target = this.dropIndex();
     const item = this.draggedProduct();
     if (target === null || !item) return this.pageProducts;
-    const reordered = this.products.filter(product => product.productId !== item.productId);
-    reordered.splice(target, 0, item);
-    return reordered.slice(this.pageStart, this.pageStart + this.pageSize);
+    // Only the interval between the old and new positions changes.
+    const from = this.sourceIndex >= 0 ? this.sourceIndex : this.products.indexOf(item);
+    return this.pageProducts.map((product, index) => {
+      const slot = this.pageStart + index;
+      if (slot === target) return item;
+      if (from <= slot && slot < target) return this.products[slot + 1];
+      if (target < slot && slot <= from) return this.products[slot - 1];
+      return product;
+    });
   }
 
   startDrag(event: PointerEvent, id: number, grid: HTMLElement): void {
     if (!this.canMove || !event.isPrimary || event.button !== 0 || this.pointer !== null) return;
+    this.sourceIndex = this.products.findIndex(item => item.productId === id);
+    if (this.sourceIndex < 0) return;
     this.dragOrigin = this.pageStart;
     this.pointer = event.pointerId;
     this.pointerGrid = grid;
     // Keep a simple click on the handle. Transfer capture before paging can detach it.
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-    this.dragPoint.set({ x: event.clientX, y: event.clientY });
-    this.draggedProduct.set(this.products.find(product => product.productId === id) ?? null);
+    const face = (event.currentTarget as HTMLElement).closest<HTMLElement>('.product-face');
+    if (face) {
+      const rect = face.getBoundingClientRect();
+      this.grabOffset = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      const preview = face.cloneNode(true) as HTMLElement;
+      preview.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'));
+      preview.inert = true;
+      preview.classList.add('moving-product');
+      preview.style.width = rect.width + 'px';
+      preview.style.height = rect.height + 'px';
+      this.preview = preview;
+      this.positionPreview(event);
+      grid.appendChild(preview);
+    }
+    this.draggedProduct.set(this.products[this.sourceIndex]);
     this.draggedId.set(id);
     this.clearProductPreview();
   }
@@ -223,14 +314,14 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     const id = this.draggedId();
     const grid = this.pointerGrid;
     if (id === null || !grid || this.pointer !== event.pointerId) return;
-    this.dragPoint.set({ x: event.clientX, y: event.clientY });
+    this.positionPreview(event);
     if (event.type === 'pointermove' && !grid.hasPointerCapture(event.pointerId)) {
       grid.setPointerCapture(event.pointerId);
     }
     const target = document.elementFromPoint(event.clientX, event.clientY);
     const zone = target?.closest<HTMLElement>('[data-page-edge]');
     if (zone && grid.contains(zone)) {
-      this.dropIndex.set(null);
+      this.previewDrop(null);
       this.hoverEdge(Number(zone.dataset['pageEdge']));
       return;
     }
@@ -238,13 +329,12 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     this.leaveEdge();
     const card = target?.closest<HTMLElement>('[data-card-index]');
     if (!card || !grid.contains(card)) {
-      this.dropIndex.set(null);
+      this.previewDrop(null);
       return;
     }
     const rect = card.getBoundingClientRect();
     const slot = this.pageStart + Number(card.dataset['cardIndex']) + Number(event.clientX > rect.left + rect.width / 2);
-    const from = this.products.findIndex(row => row.productId === id);
-    this.dropIndex.set(slot - Number(from < slot));
+    this.previewDrop(slot - Number(this.sourceIndex < slot));
   }
 
   private hoverEdge(direction: number): void {
@@ -269,6 +359,9 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     this.leaveEdge();
     if (this.draggedId() !== null) this.pageStart = this.dragOrigin;
     this.draggedId.set(null);
+    this.preview?.remove();
+    this.preview = null;
+    this.sourceIndex = -1;
     this.draggedProduct.set(null);
     this.dropIndex.set(null);
     if (this.pointer !== null && this.pointerGrid?.hasPointerCapture(this.pointer)) {
@@ -315,8 +408,12 @@ export class ManualModeV2 implements OnInit, OnDestroy {
         },
         error: error => {
           if (this.selectedGameUrl?.id !== listId) return;
-          this.productRelationError = error.status === 409
-            ? 'The list changed. Reload products and try again.' : 'The move could not be saved.';
+          if (error.status === 409) {
+            this.loadProductsGrid(listId);
+            this.productRelationError = 'The list changed. Your move was not saved. Try again after the refresh.';
+          } else {
+            this.productRelationError = 'The move could not be saved.';
+          }
           this.cdr.markForCheck();
         },
       });
@@ -896,6 +993,8 @@ export class ManualModeV2 implements OnInit, OnDestroy {
         productIds,
         result.privateTemplate,
         false,
+        result.listingLimit,
+        result.savedCombinationId,
       );
     });
   }
@@ -1299,19 +1398,17 @@ export class ManualModeV2 implements OnInit, OnDestroy {
   }
 
   setAutomatedListingLimitDraft(value: number | null): void {
-    if (!this.isAdmin) return;
     this.automatedListingLimitDraft = value;
     this.automatedListingLimitDirty = value !== this.automatedRun?.setup.listingLimit;
     this.automatedCheckError = '';
   }
 
   applyAutomatedListingLimit(): void {
-    if (!this.isAdmin) return;
     const runId = this.automatedRunId;
     const listingLimit = this.automatedListingLimitDraft;
     if (
       runId === null ||
-      !this.canContinueAutomatedRun ||
+      (!this.canContinueAutomatedRun && this.automatedRun?.status !== 'Running') ||
       !this.automatedListingLimitDirty ||
       !this.isAutomatedListingLimitValid ||
       this.automatedListingLimitPending
@@ -1331,6 +1428,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
       )
       .subscribe({
         next: (run) => {
+          if (this.automatedRunId !== runId) return;
           this.automatedRun = run;
           this.automatedListingLimitDraft = run.setup.listingLimit;
           this.automatedListingLimitDirty = false;
@@ -1338,6 +1436,18 @@ export class ManualModeV2 implements OnInit, OnDestroy {
           this.cdr.markForCheck();
         },
         error: (error) => {
+          if (this.automatedRunId !== runId) return;
+          if (error.status === 409) {
+            this.manualCheckService.getRun(runId).pipe(takeUntil(this.destroy$)).subscribe({
+              next: run => {
+                if (this.automatedRunId !== runId) return;
+                this.automatedRun = run;
+                this.applyAutomatedRun(run);
+                this.cdr.markForCheck();
+              },
+              error: () => this.cdr.markForCheck(),
+            });
+          }
           this.automatedCheckError = this.getRequestError(error, 'Unable to update the listings limit.');
           this.cdr.markForCheck();
         },
@@ -1754,11 +1864,13 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  private loadFilteredProducts(): void {
-    this.endDrag();
-    this.pageStart = 0;
-    this.clearProductPreview();
-    this.productSelectionAnchor = null;
+  private loadFilteredProducts(preservePosition = false): void {
+    if (!preservePosition) {
+      this.endDrag();
+      this.pageStart = 0;
+      this.clearProductPreview();
+      this.productSelectionAnchor = null;
+    }
     const nameFilter = (this.searchByNameFilterControl.value ?? '').toLowerCase();
     const tagFilters = this.tagsFilter.map((t) => t.toLowerCase());
     const ratingFilter = this.searchByRatingFilterControl.value;
@@ -1920,6 +2032,8 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     productIds: number[] | null,
     privateTemplate: import('../../models').AutomaticQueuePrivateTemplate | null = null,
     favoritesOnly = false,
+    listingLimit?: number,
+    savedCombinationId?: number,
   ): void {
     if (this.automationUnavailable) {
       this.automatedCheckError = this.automationBlockReason;
@@ -1936,7 +2050,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
             `Check ${count} excluded product(s) once? Cancel keeps them excluded and checks the rest.`);
           const eligible = checkOnce ? productIds : productIds.filter(id => !omitted.has(id));
           if (eligible.length) {
-            this.submitAutomatedRun(gameUrlId, presetId, presetCombination, bypassCache, eligible, privateTemplate, favoritesOnly, checkOnce);
+            this.submitAutomatedRun(gameUrlId, presetId, presetCombination, bypassCache, eligible, privateTemplate, favoritesOnly, checkOnce, listingLimit, savedCombinationId);
           } else {
             this.automatedCheckWarning = 'All selected products are excluded.';
             this.cdr.markForCheck();
@@ -1949,14 +2063,14 @@ export class ManualModeV2 implements OnInit, OnDestroy {
       });
       return;
     }
-    this.submitAutomatedRun(gameUrlId, presetId, presetCombination, bypassCache, productIds, privateTemplate, favoritesOnly, false);
+    this.submitAutomatedRun(gameUrlId, presetId, presetCombination, bypassCache, productIds, privateTemplate, favoritesOnly, false, listingLimit, savedCombinationId);
   }
 
   private submitAutomatedRun(
     gameUrlId: number, presetId: number | null, presetCombination: ManualCheckPresetCombinationWrite | null,
     bypassCache: boolean, productIds: number[] | null,
     privateTemplate: import('../../models').AutomaticQueuePrivateTemplate | null,
-    favoritesOnly: boolean, checkExcludedOnce: boolean,
+    favoritesOnly: boolean, checkExcludedOnce: boolean, listingLimit?: number, savedCombinationId?: number,
   ): void {
     this.discardRemovedProducts();
     this.resetAutomatedCheck();
@@ -1966,7 +2080,8 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     this.automatedRunActive = true;
     this.cdr.markForCheck();
 
-    this.manualCheckService.createRun({ gameUrlId, presetId, presetCombination, ...(checkExcludedOnce ? { checkExcludedOnce } : {}),
+    this.manualCheckService.createRun({ gameUrlId, presetId, presetCombination, ...(listingLimit != null ? { listingLimit } : {}),
+      ...(savedCombinationId != null ? { savedCombinationId } : {}), ...(checkExcludedOnce ? { checkExcludedOnce } : {}),
       ...(favoritesOnly ? { favoritesOnly: true } : {}),
       ...(privateTemplate ? { privateTemplate } : {}), bypassCache, productIds })
       .pipe(
@@ -2041,7 +2156,7 @@ export class ManualModeV2 implements OnInit, OnDestroy {
     }
     this.automatedRunActive = !isTerminal;
     this.hasAutomatedCheckResult = isTerminal;
-    if (!this.automatedListingLimitDirty || run.status !== 'Paused') {
+    if (!this.automatedListingLimitDirty || (run.status !== 'Paused' && run.status !== 'Running')) {
       this.automatedListingLimitDraft = run.setup.listingLimit;
       this.automatedListingLimitDirty = false;
     }
@@ -2100,7 +2215,11 @@ export class ManualModeV2 implements OnInit, OnDestroy {
       this.automatedProductErrors.set(error.productId, error);
     }
 
-    this.loadFilteredProducts();
+    // Progress polling must not interrupt a pointer gesture or reset the current page.
+    // A changed target list invalidates the drag's original product positions.
+    const sameOrder = this.products.length === this.productsFiltered.length &&
+      this.products.every((product, index) => product.productId === this.productsFiltered[index].productId);
+    this.loadFilteredProducts(sameOrder && this.canMove);
 
     if (!isTerminal) {
       return;

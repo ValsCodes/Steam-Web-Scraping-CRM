@@ -29,7 +29,7 @@
   p {
     max-width: 720px;
     margin: 0;
-    color: #64748b;
+    color: var(--profile-description, #475569);
     line-height: 1.6;
   }
 }
@@ -265,3 +265,24 @@
 }
 
 .profile-page [hidden] { display: none; }
+
+:host-context([data-theme="dark"]) {
+  .profile-page { color: #e2e8f0; --profile-description: #bdcce1; }
+  .profile-panel h3, .profile-panel label { color: #e2e8f0; }
+  .profile-page__header span { color: #99f6e4; }
+  .profile-panel p:not(.profile-status) { color: #bdcce1; }
+  .profile-panel, .profile-actions__secondary, .password-requirements {
+    background: #1b283b;
+    border-color: #40526b;
+  }
+  .profile-panel h3 { border-color: #40526b; }
+  .profile-actions__secondary { color: #e2e8f0; }
+  .profile-actions__secondary:hover:enabled { background: #354963; }
+  .profile-panel--danger { border-color: #f87171; }
+  .password-requirements { color: #ffc2c7; }
+  .profile-status--error { color: #ffc2c7; background: #48212d; }
+  .password-requirements li.met, .profile-status--success { color: #a7f3d0; }
+  .profile-status--success { background: #153b35; }
+  .profile-page__loading { background: #213653; color: #bfdbfe; }
+  nav button:hover { background-color: #354963; }
+}

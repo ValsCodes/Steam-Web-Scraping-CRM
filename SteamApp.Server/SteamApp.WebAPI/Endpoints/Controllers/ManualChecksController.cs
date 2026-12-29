@@ -361,7 +361,7 @@ public sealed class ManualChecksController(
             }
 
             ManualCheckRunSummaryDto run;
-            if (input.FavoritesOnly || input.PrivateTemplate is not null || input.CheckExcludedOnce)
+            if (input.FavoritesOnly || input.PrivateTemplate is not null || input.CheckExcludedOnce || input.ListingLimit.HasValue || input.SavedCombinationId.HasValue)
             {
                 if (input.FavoritesOnly && input.ProductIds is not null)
                 {
@@ -373,12 +373,17 @@ public sealed class ManualChecksController(
                 var setup = await dataService.PrepareRunSetupAsync(
                     userId, input.GameUrlId, input.PresetId, input.PresetCombination,
                     input.PrivateTemplate, input.BypassCache, ids, cancellationToken);
+                if (input.ListingLimit is int listingLimit)
+                {
+                    setup.ListingLimit = listingLimit;
+                }
+                setup.SavedCombinationId = input.SavedCombinationId;
                 setup.FavoritesOnly = input.FavoritesOnly;
                 if (input.CheckExcludedOnce && input.ProductIds is { Count: > 0 })
                 {
                     setup.CheckOnceIds = input.ProductIds;
                 }
-                run = await dataService.CreateRunFromSetupAsync(setup, cancellationToken);
+                run = await dataService.CreateManualRunFromSetupAsync(setup, cancellationToken);
             }
             else
             {
@@ -598,7 +603,6 @@ public sealed class ManualChecksController(
         }
     }
 
-    [Authorize(Policy = SecurityPolicies.AdminOnly)]
     [HttpPut("runs/{id:long}/listing-limit")]
     public async Task<IActionResult> UpdateListingLimit(
         long id,
@@ -608,6 +612,7 @@ public sealed class ManualChecksController(
         try
         {
             await EnsureStandaloneRunAsync(id, cancellationToken);
+            await EnsureAutomationAccessAsync(cancellationToken);
             return Ok(VisibleRun(await dataService.UpdateListingLimitAsync(id, input.ListingLimit, cancellationToken)));
         }
         catch (ManualCheckRequestException exception)
@@ -617,6 +622,10 @@ public sealed class ManualChecksController(
                 statusCode: exception.StatusCode,
                 title: "Manual check request failed",
                 detail: User.IsInRole(SecurityPolicies.AdminRole) ? exception.Message : "The manual check request could not be completed.");
+        }
+        catch (AutomationAccessException exception)
+        {
+            return AutomationProblem(exception);
         }
     }
 

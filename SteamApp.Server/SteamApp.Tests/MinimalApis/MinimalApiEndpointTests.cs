@@ -22,6 +22,18 @@ namespace SteamApp.Tests.MinimalApis;
 public sealed class MinimalApiEndpointTests
 {
     [Test]
+    public async Task MoveProduct_MemberOrder_ValidatesCurrentProducts()
+    {
+        await using var app = await MinimalApiTestApp.CreateAsync(TestDb.SeedBaseline);
+        using var member = app.CreateClientWithScope(SecurityPolicies.UserScope);
+        const string path = "/api/game-url-products/1/order";
+        using var saved = await member.PutAsJsonAsync(path, new { productId = 1, position = 1, previousOrder = new[] { 1 } });
+        saved.EnsureSuccessStatusCode();
+        using var stale = await member.PutAsJsonAsync(path, new { productId = 1, position = 1, previousOrder = new[] { 1, 999 } });
+        Assert.That(stale.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+    }
+
+    [Test]
     public async Task Ratings_TwoAccountsAcrossUrls_ReplaceOnlyOwnVote()
     {
         await using var app = await MinimalApiTestApp.CreateAsync(db =>

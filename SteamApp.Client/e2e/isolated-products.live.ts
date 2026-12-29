@@ -83,11 +83,18 @@ async function signInFixture(page: Page, context: BrowserContext) {
     expect(result.status(), path).toBe(200);
     return result.json();
   };
-  return { button, navigate, read, gate, failures };
+  const updateListingLimit = async (runId: number, listingLimit: number) => {
+    const result = await page.request.put(api + '/api/manual-checks/runs/' + runId + '/listing-limit', {
+      headers: { Authorization: 'Bearer ' + token },
+      data: { listingLimit },
+    });
+    expect(result.status()).toBe(200);
+  };
+  return { button, navigate, read, gate, failures, updateListingLimit };
 }
 
 test('skips and saved exclusions across manual runs and repeated queue blocks', async ({ page, context }) => {
-  const { button, navigate, read, gate, failures } = await signInFixture(page, context);
+  const { button, navigate, read, gate, failures, updateListingLimit } = await signInFixture(page, context);
   const pending = page.getByText('Queue · Pending and skipped', { exact: true });
   const product = (name: string) => page.locator('details .item').filter({ hasText: name });
   const temporary = product('Sample wrench');
@@ -126,10 +133,13 @@ test('skips and saved exclusions across manual runs and repeated queue blocks', 
       expect(await saved()).toEqual([]);
       await savePersistent();
 
+      await updateListingLimit(1, 25);
+      expect((await read<ManualCheckRunDetail>('manual-checks/runs/1')).setup.listingLimit).toBe(25);
       const completion = completed<ManualCheckRunDetail>(page, 'manual-checks/runs/1');
       await button('Resume check').click();
       writeFileSync(gate, 'ready', { flag: 'wx' });
       const resumed = await completion;
+      expect(resumed.setup.listingLimit).toBe(25);
       expect(resumed.skippedProducts).toBe(2);
       expect(resumed.results.productTraces.map(product => product.productId)).toEqual([1]);
 

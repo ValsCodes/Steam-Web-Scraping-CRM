@@ -83,6 +83,17 @@ describe('ManualModeV2 external link disclosure', () => {
     );
   });
 
+  it('keeps the first visible product in view when changing page size', () => {
+    component.productsFiltered = Array.from({ length: 111 }, (_, index) => ({ productId: index + 1 } as GameUrlProduct));
+    component.pageStart = 75;
+    component.changePageSize(50);
+    expect(component.pageStart).toBe(50);
+    expect(component.pageProducts.length).toBe(50);
+    component.changePageSize('All');
+    expect(component.pageStart).toBe(0);
+    expect(component.pageProducts.length).toBe(111);
+  });
+
   it('skips a pending product once without saving an exclusion', () => {
     const run = runDetail('Running', 0, 0);
     component.automatedRun = run;
@@ -869,6 +880,21 @@ describe('ManualModeV2 external link disclosure', () => {
     });
   }));
 
+  it('keeps the active drag and page when run polling refreshes unchanged products', () => {
+    component.products = Array.from({ length: 28 }, (_, index) => ({
+      gameUrlId: 2, productId: index + 1, productName: String(index + 1), isActive: true,
+    } as GameUrlProduct));
+    component.productsFiltered = [...component.products];
+    component.pageStart = 25;
+    component.draggedProduct.set(component.products[26]);
+    component.dropIndex.set(25);
+    const scanner = component as unknown as { applyAutomatedRun(run: ManualCheckRunDetail): void };
+    scanner.applyAutomatedRun(runDetail('Running', 0, 0));
+    expect(component.pageStart).toBe(25);
+    expect(component.dropIndex()).toBe(25);
+    expect(component.draggedProduct()?.productId).toBe(27);
+  });
+
   it('selects only the current page and previews the destination without committing the order', () => {
     component.products = Array.from({ length: 28 }, (_, index) => ({
       productId: index + 1, productName: String(index + 1), isActive: true,
@@ -1626,7 +1652,7 @@ describe('ManualModeV2 external link disclosure', () => {
     expect(component.automatedRun?.status).toBe('Queued');
   });
 
-  it('keeps the existing listing limit when a regular account resumes a check', () => {
+  it('lets a regular account change the listing limit before resuming', () => {
     isAdmin = false;
     const run = runDetail('Paused', 0, 0);
     component.automatedRun = run;
@@ -1638,12 +1664,13 @@ describe('ManualModeV2 external link disclosure', () => {
       run: { ...run, status: 'Queued' },
     }));
 
+    manualCheckService.updateListingLimit.and.returnValue(of({ ...run, setup: { ...run.setup, listingLimit: 25 } }));
     component.setAutomatedListingLimitDraft(25);
     component.applyAutomatedListingLimit();
+    expect(manualCheckService.updateListingLimit).toHaveBeenCalledOnceWith(run.id, 25);
     component.continueAutomatedRun();
 
-    expect(component.automatedListingLimitDraft).toBe(run.setup.listingLimit);
-    expect(manualCheckService.updateListingLimit).not.toHaveBeenCalled();
+
     expect(manualCheckService.continueRun).toHaveBeenCalledOnceWith(run.id);
   });
 

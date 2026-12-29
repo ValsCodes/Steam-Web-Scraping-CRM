@@ -15,7 +15,7 @@
   padding: list.nth($padding, 1) list.nth($padding, 2);
   background-color: map.get($button-colors, $color-key);
 
-  &:hover {
-    background-color: color.adjust(map.get($button-colors, $color-key), $lightness: 10%);
+  &:is(:hover, :focus-visible):enabled {
+    background-color: color.adjust(map.get($button-colors, $color-key), $lightness: -6%);
   }
 }
